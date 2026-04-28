@@ -44,6 +44,14 @@ export async function demoAdminLogin() {
     .createUser({ email, email_confirm: true })
     .catch(() => undefined);
 
+  // Promote the bypass account to admin so /admin works immediately,
+  // bypassing the manual `update profiles set role='admin'` step.
+  await admin
+    .from("profiles")
+    .update({ role: "admin" })
+    .eq("email", email)
+    .then(() => undefined, () => undefined);
+
   // Generate a magiclink hashed_token for the whitelisted email.
   const { data, error: linkErr } = await admin.auth.admin.generateLink({
     type: "magiclink",
