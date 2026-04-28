@@ -1,13 +1,16 @@
-import { getCategories, getMaterials } from "@/lib/db";
+import { getAllBoqItems, getCategories, getMaterials } from "@/lib/db";
 import { BrowserView } from "./BrowserView";
 
 export const dynamic = "force-dynamic"; // always fresh during Phase 2 dev
 
 export default async function BrowsePage() {
-  const [materials, categories] = await Promise.all([
+  const [materials, categories, boqItems] = await Promise.all([
     getMaterials(),
     getCategories(),
+    getAllBoqItems(),
   ]);
+
+  const projectCount = new Set(boqItems.map((b) => b.project_name)).size;
 
   return (
     <>
@@ -21,13 +24,15 @@ export default async function BrowsePage() {
           </div>
         </div>
         <div className="ml-auto flex gap-6">
-          <Stat k="Total" v={String(materials.length)} />
+          <Stat k="Materials" v={String(materials.length)} />
           <Stat k="Categories" v={String(new Set(materials.map((m) => m.category_code)).size)} />
           <Stat k="Brands" v={String(new Set(materials.map((m) => m.brand_name).filter(Boolean)).size)} />
+          <Stat k="BOQ Items" v={String(boqItems.length)} />
+          <Stat k="Projects" v={String(projectCount)} />
         </div>
       </header>
 
-      <BrowserView materials={materials} categories={categories} />
+      <BrowserView materials={materials} categories={categories} boqItems={boqItems} />
     </>
   );
 }

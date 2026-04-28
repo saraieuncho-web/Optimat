@@ -1,17 +1,23 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Category, MaterialRow } from "@/types/db";
+import type { BoqItemRow, Category, MaterialRow } from "@/types/db";
 
 interface Props {
   materials: MaterialRow[];
   categories: Category[];
+  boqItems: BoqItemRow[];
 }
 
-const formatVND = (v: number | null) =>
+const formatVND = (v: number | null | undefined) =>
   v == null ? "—" : new Intl.NumberFormat("en-US").format(v);
 
-export function BrowserView({ materials, categories }: Props) {
+const formatNum = (v: number | null | undefined) =>
+  v == null
+    ? "—"
+    : new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(v);
+
+export function BrowserView({ materials, categories, boqItems }: Props) {
   const [selectedCat, setSelectedCat] = useState<string>("all");
   const [selectedBrand, setSelectedBrand] = useState<string>("all");
   const [search, setSearch] = useState("");
@@ -36,6 +42,17 @@ export function BrowserView({ materials, categories }: Props) {
     return Math.ceil(max / 1_000_000) * 1_000_000 || 50_000_000;
   }, [materials]);
 
+  // Index BOQ items by material for O(1) lookup.
+  const boqByMaterial = useMemo(() => {
+    const map = new Map<string, BoqItemRow[]>();
+    for (const b of boqItems) {
+      const arr = map.get(b.material_id) ?? [];
+      arr.push(b);
+      map.set(b.material_id, arr);
+    }
+    return map;
+  }, [boqItems]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return materials.filter((m) => {
@@ -54,6 +71,7 @@ export function BrowserView({ materials, categories }: Props) {
   const selected = selectedId
     ? materials.find((m) => m.id === selectedId) ?? null
     : null;
+  const selectedBoqs = selected ? boqByMaterial.get(selected.id) ?? [] : [];
 
   // Categories with at least one material
   const catCounts = useMemo(() => {
@@ -63,7 +81,7 @@ export function BrowserView({ materials, categories }: Props) {
   }, [materials]);
 
   return (
-    <div className="grid grid-cols-[240px_1fr_340px] flex-1 min-w-0">
+    <div className="grid grid-cols-[240px_1fr_400px] flex-1 min-w-0">
       {/* ========== FILTERS ========== */}
       <aside className="bg-concrete-1 border-r border-line-2 p-4 overflow-y-auto">
         <div className="flex items-center justify-between mb-3">
@@ -81,7 +99,6 @@ export function BrowserView({ materials, categories }: Props) {
           </button>
         </div>
 
-        {/* Category */}
         <FilterGroup title="Category" count={categories.length}>
           <Chip
             active={selectedCat === "all"}
@@ -101,7 +118,6 @@ export function BrowserView({ materials, categories }: Props) {
             ))}
         </FilterGroup>
 
-        {/* Brand */}
         <FilterGroup title="Brand" count={brands.length}>
           <Chip
             active={selectedBrand === "all"}
@@ -118,7 +134,6 @@ export function BrowserView({ materials, categories }: Props) {
           ))}
         </FilterGroup>
 
-        {/* Price */}
         <div className="mb-4">
           <div className="text-[10px] text-text-4 uppercase tracking-widest mb-1.5 font-medium flex items-center gap-2">
             Max Price
@@ -143,7 +158,6 @@ export function BrowserView({ materials, categories }: Props) {
 
       {/* ========== BROWSE ========== */}
       <section className="flex flex-col min-w-0">
-        {/* toolbar */}
         <div className="h-12 flex items-center px-4 border-b border-line-2 gap-3 bg-concrete-1">
           <input
             type="text"
@@ -157,7 +171,6 @@ export function BrowserView({ materials, categories }: Props) {
           </div>
         </div>
 
-        {/* grid */}
         <div className="flex-1 overflow-y-auto p-4">
           {filtered.length === 0 ? (
             <div className="text-text-3 text-sm text-center mt-20">
@@ -171,6 +184,7 @@ export function BrowserView({ materials, categories }: Props) {
                   m={m}
                   active={selectedId === m.id}
                   onClick={() => setSelectedId(m.id)}
+                  boqCount={(boqByMaterial.get(m.id) ?? []).length}
                 />
               ))}
             </div>
@@ -180,7 +194,7 @@ export function BrowserView({ materials, categories }: Props) {
 
       {/* ========== DETAIL ========== */}
       <aside className="bg-concrete-1 border-l border-line-2 overflow-y-auto">
-        {selected ? <DetailPane m={selected} /> : <DetailEmpty />}
+        {selected ? <DetailPane m={selected} boqs={selectedBoqs} /> : <DetailEmpty />}
       </aside>
     </div>
   );
@@ -243,10 +257,12 @@ function Card({
   m,
   active,
   onClick,
+  boqCount,
 }: {
   m: MaterialRow;
   active: boolean;
   onClick: () => void;
+  boqCount: number;
 }) {
   const props = m.properties as Record<string, unknown>;
   const size = typeof props.size_mm === "string" ? props.size_mm : null;
@@ -269,11 +285,18 @@ function Card({
         </span>
       </div>
 
-      {/* placeholder visual */}
-      <div className="h-20 bg-concrete-3 border border-line-2 grid place-items-center">
+      <div className="h-20 bg-concrete-3 border border-line-2 grid place-items-center relative">
         <span className="font-display text-3xl text-text-3 font-bold">
           {m.category_code}
         </span>
+        {boqCount > 0 && (
+          <span
+            className="absolute top-1 right-1 text-[9px] font-mono text-caution px-1 border border-caution/40 bg-caution-soft"
+            title={`Used in ${boqCount} BOQ entr${boqCount === 1 ? "y" : "ies"}`}
+          >
+            {boqCount}× BOQ
+          </span>
+        )}
       </div>
 
       <div className="text-xs text-text-1 leading-tight line-clamp-2">
@@ -300,12 +323,23 @@ function Card({
   );
 }
 
-function DetailPane({ m }: { m: MaterialRow }) {
+function DetailPane({ m, boqs }: { m: MaterialRow; boqs: BoqItemRow[] }) {
   const props = m.properties as Record<string, unknown>;
-  const propsKeys = Object.keys(props);
+  const propsKeys = Object.keys(props).filter((k) => props[k] !== null && props[k] !== "");
+
+  // Aggregate BOQ totals
+  const totalsByUnit = new Map<string, { qty: number; value: number; unit: string }>();
+  for (const b of boqs) {
+    const unitKey = b.unit_display ?? b.unit_code ?? "—";
+    const cur = totalsByUnit.get(unitKey) ?? { qty: 0, value: 0, unit: unitKey };
+    cur.qty += Number(b.quantity ?? 0);
+    cur.value += Number(b.quantity ?? 0) * Number(b.unit_price_vnd ?? 0);
+    totalsByUnit.set(unitKey, cur);
+  }
 
   return (
     <div className="p-5">
+      {/* Header */}
       <div className="font-mono text-[11px] text-hivis tracking-widest mb-1">
         {m.catalog_uid}
       </div>
@@ -313,55 +347,178 @@ function DetailPane({ m }: { m: MaterialRow }) {
         {m.description ?? "(no description)"}
       </div>
       <div className="text-xs text-text-2 mb-5">
-        {m.category_name_en} · {m.brand_name ?? "no brand"}
+        {m.category_name_en}
+        {m.category_name_ko ? ` · ${m.category_name_ko}` : ""}
+        {m.brand_name ? ` · ${m.brand_name}` : ""}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 mb-5">
-        <Stat label="Code" value={m.code ?? "—"} />
-        <Stat label="Grade" value={m.default_grade ?? "—"} />
-        <Stat label="Version" value={m.version} />
-        <Stat
-          label="Unit Price"
-          value={`${formatVND(m.default_unit_price_vnd)} ${m.default_unit_display ?? ""}`}
+      {/* Catalog block */}
+      <Section title="Catalog">
+        <KV k="Category" v={`${m.category_code} · ${m.category_name_en}`} />
+        <KV k="Serial" v={m.serial} />
+        <KV k="Brand" v={m.brand_name ?? "—"} />
+        <KV k="Code" v={m.code ?? "—"} />
+        <KV k="Grade" v={m.default_grade ?? "—"} />
+        <KV k="Version" v={m.version} />
+        <KV
+          k="Default Unit"
+          v={m.default_unit_display ? `${m.default_unit_display} (${m.default_unit_code})` : "—"}
         />
-      </div>
+        <KV
+          k="Default Price"
+          v={
+            m.default_unit_price_vnd != null
+              ? `${formatVND(m.default_unit_price_vnd)} VND${m.default_unit_display ? ` / ${m.default_unit_display}` : ""}`
+              : "—"
+          }
+        />
+      </Section>
 
+      {/* Properties (JSONB — generic key/value) */}
       {propsKeys.length > 0 && (
-        <div className="mb-5">
-          <div className="text-[10px] text-text-4 uppercase tracking-widest mb-2 font-medium">
-            Properties
-          </div>
-          <dl className="text-xs space-y-1">
-            {propsKeys.map((k) => (
-              <div key={k} className="flex justify-between gap-3">
-                <dt className="text-text-3 font-mono">{k}</dt>
-                <dd className="text-text-1 font-mono text-right">{String(props[k])}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+        <Section title={`Properties (${propsKeys.length})`}>
+          {propsKeys.map((k) => (
+            <KV key={k} k={k} v={String(props[k])} mono />
+          ))}
+        </Section>
       )}
 
-      <div className="text-[10px] text-text-4 uppercase tracking-widest mb-2 font-medium">
-        Identity
-      </div>
-      <div className="text-[10px] font-mono text-text-3 leading-relaxed break-all bg-concrete-0 border border-line-2 p-2">
-        cat: {m.category_code}<br />
-        serial: {m.serial}<br />
-        version: {m.version}<br />
-        id: {m.id}
-      </div>
+      {/* BOQ Usage — every project context this material was used in */}
+      <Section title={`BOQ Usage (${boqs.length})`}>
+        {boqs.length === 0 ? (
+          <div className="text-[11px] text-text-3 italic">
+            Not yet referenced by any project BOQ.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {boqs.map((b) => (
+              <BoqCard key={b.id} b={b} />
+            ))}
+            {boqs.length > 1 && (
+              <div className="border-t border-line-2 pt-2 mt-2 space-y-1">
+                <div className="text-[9px] text-text-4 uppercase tracking-widest font-medium">
+                  Totals
+                </div>
+                {[...totalsByUnit.values()].map((t) => (
+                  <div key={t.unit} className="flex justify-between text-[11px] font-mono">
+                    <span className="text-text-2">
+                      Qty {t.unit}
+                    </span>
+                    <span className="text-text-0">{formatNum(t.qty)}</span>
+                  </div>
+                ))}
+                <div className="flex justify-between text-[11px] font-mono">
+                  <span className="text-text-2">Total value</span>
+                  <span className="text-hivis font-bold">
+                    {formatVND(
+                      [...totalsByUnit.values()].reduce((a, t) => a + t.value, 0),
+                    )} VND
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </Section>
+
+      {/* Identity / debug block */}
+      <Section title="Identity">
+        <div className="text-[10px] font-mono text-text-3 leading-relaxed break-all bg-concrete-0 border border-line-2 p-2">
+          cat: {m.category_code}<br />
+          serial: {m.serial}<br />
+          version: {m.version}<br />
+          id: {m.id}
+        </div>
+      </Section>
     </div>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function BoqCard({ b }: { b: BoqItemRow }) {
+  const lineTotal =
+    Number(b.quantity ?? 0) * Number(b.unit_price_vnd ?? 0);
+
   return (
-    <div className="bg-concrete-0 border border-line-2 p-2">
-      <div className="text-[9px] text-text-4 uppercase tracking-widest mb-0.5 font-medium">
-        {label}
+    <div className="border border-line-2 bg-concrete-0 p-2.5 space-y-1.5">
+      {/* Project + Full UID */}
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-display text-text-0 text-[13px] leading-tight truncate">
+          {b.project_name}
+        </span>
+        <span className="font-mono text-[9px] text-text-4 truncate">
+          {b.full_uid}
+        </span>
       </div>
-      <div className="text-xs font-mono text-text-1 leading-tight">{value}</div>
+
+      {/* Quantity / Unit Price / Line Total */}
+      <div className="grid grid-cols-3 gap-1 text-[10px] font-mono">
+        <div className="bg-concrete-1 border border-line-2 px-1.5 py-1">
+          <div className="text-text-4 text-[8px] uppercase tracking-widest">Qty</div>
+          <div className="text-text-1">
+            {formatNum(b.quantity)} {b.unit_display ?? b.unit_code ?? ""}
+          </div>
+        </div>
+        <div className="bg-concrete-1 border border-line-2 px-1.5 py-1">
+          <div className="text-text-4 text-[8px] uppercase tracking-widest">Price</div>
+          <div className="text-text-1">{formatVND(b.unit_price_vnd)}</div>
+        </div>
+        <div className="bg-hivis-soft border border-hivis-border px-1.5 py-1">
+          <div className="text-hivis text-[8px] uppercase tracking-widest">Line</div>
+          <div className="text-text-0 font-bold">
+            {lineTotal > 0 ? formatVND(lineTotal) : "—"}
+          </div>
+        </div>
+      </div>
+
+      {/* Optional textual fields — show only if present */}
+      {b.application && (
+        <KVStacked k="Application" v={b.application} />
+      )}
+      {b.supplier_name && (
+        <KVStacked k="Supplier" v={b.supplier_name} />
+      )}
+      {b.remarks && (
+        <KVStacked k="Remarks" v={b.remarks} />
+      )}
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="mb-5">
+      <div className="text-[10px] text-text-4 uppercase tracking-widest mb-2 font-medium">
+        {title}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function KV({
+  k,
+  v,
+  mono = false,
+}: {
+  k: string;
+  v: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="grid grid-cols-[110px_1fr] gap-2 py-0.5 text-[11px] border-b border-line-1 last:border-b-0">
+      <dt className="text-text-3 font-mono">{k}</dt>
+      <dd className={`${mono ? "font-mono " : ""}text-text-1 break-words`}>{v}</dd>
+    </div>
+  );
+}
+
+function KVStacked({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="text-[10px] leading-snug">
+      <div className="text-text-4 uppercase tracking-widest text-[8px] font-medium">
+        {k}
+      </div>
+      <div className="text-text-1">{v}</div>
     </div>
   );
 }

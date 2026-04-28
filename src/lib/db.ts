@@ -32,6 +32,17 @@ export async function getMaterialBoqItems(materialId: string): Promise<BoqItemRo
   return (data ?? []) as BoqItemRow[];
 }
 
+export async function getAllBoqItems(): Promise<BoqItemRow[]> {
+  const sb = await createClient();
+  const { data, error } = await sb
+    .from("boq_items_with_uid")
+    .select("*")
+    .order("project_name")
+    .order("catalog_uid");
+  if (error) throw new Error(`getAllBoqItems: ${error.message}`);
+  return (data ?? []) as BoqItemRow[];
+}
+
 export async function getBrandsInUse(): Promise<{ id: string; name: string }[]> {
   const sb = await createClient();
   // Only brands that are actually referenced by some material.
