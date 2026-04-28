@@ -339,21 +339,22 @@ function DetailPane({ m, boqs }: { m: MaterialRow; boqs: BoqItemRow[] }) {
 
   return (
     <div className="p-5">
-      {/* Header */}
-      <div className="font-mono text-[11px] text-hivis tracking-widest mb-1">
-        {m.catalog_uid}
-      </div>
-      <div className="font-display text-xl text-text-0 leading-tight mb-1">
-        {m.description ?? "(no description)"}
-      </div>
-      <div className="text-xs text-text-2 mb-5">
-        {m.category_name_en}
-        {m.category_name_ko ? ` · ${m.category_name_ko}` : ""}
-        {m.brand_name ? ` · ${m.brand_name}` : ""}
-      </div>
+      {/* Unified material card — header + catalog + properties */}
+      <div className="bg-concrete-0 border border-line-2 p-4 mb-5">
+        {/* Header */}
+        <div className="font-mono text-[11px] text-hivis tracking-widest mb-1">
+          {m.catalog_uid}
+        </div>
+        <div className="font-display text-xl text-text-0 leading-tight mb-1">
+          {m.description ?? "(no description)"}
+        </div>
+        <div className="text-xs text-text-2 pb-3 mb-3 border-b border-line-2">
+          {m.category_name_en}
+          {m.category_name_ko ? ` · ${m.category_name_ko}` : ""}
+          {m.brand_name ? ` · ${m.brand_name}` : ""}
+        </div>
 
-      {/* Catalog block */}
-      <Section title="Catalog">
+        {/* Catalog + properties as one continuous list */}
         <KV k="Category" v={`${m.category_code} · ${m.category_name_en}`} />
         <KV k="Serial" v={m.serial} />
         <KV k="Brand" v={m.brand_name ?? "—"} />
@@ -364,24 +365,10 @@ function DetailPane({ m, boqs }: { m: MaterialRow; boqs: BoqItemRow[] }) {
           k="Default Unit"
           v={m.default_unit_display ? `${m.default_unit_display} (${m.default_unit_code})` : "—"}
         />
-        <KV
-          k="Default Price"
-          v={
-            m.default_unit_price_vnd != null
-              ? `${formatVND(m.default_unit_price_vnd)} VND${m.default_unit_display ? ` / ${m.default_unit_display}` : ""}`
-              : "—"
-          }
-        />
-      </Section>
-
-      {/* Properties (JSONB — generic key/value) */}
-      {propsKeys.length > 0 && (
-        <Section title={`Properties (${propsKeys.length})`}>
-          {propsKeys.map((k) => (
-            <KV key={k} k={k} v={String(props[k])} mono />
-          ))}
-        </Section>
-      )}
+        {propsKeys.map((k) => (
+          <KV key={k} k={k} v={String(props[k])} mono />
+        ))}
+      </div>
 
       {/* BOQ Usage — every project context this material was used in */}
       <Section title={`BOQ Usage (${boqs.length})`}>
@@ -419,16 +406,6 @@ function DetailPane({ m, boqs }: { m: MaterialRow; boqs: BoqItemRow[] }) {
             )}
           </div>
         )}
-      </Section>
-
-      {/* Identity / debug block */}
-      <Section title="Identity">
-        <div className="text-[10px] font-mono text-text-3 leading-relaxed break-all bg-concrete-0 border border-line-2 p-2">
-          cat: {m.category_code}<br />
-          serial: {m.serial}<br />
-          version: {m.version}<br />
-          id: {m.id}
-        </div>
       </Section>
     </div>
   );
