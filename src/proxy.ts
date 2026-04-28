@@ -34,7 +34,19 @@ export async function proxy(request: NextRequest) {
   );
 
   // Refreshes the session cookie on every request — required for Server Components.
-  await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  // Gate /admin/* — anonymous users bounce to /login.
+  // Role-level gating (editor/admin) happens inside the admin layout.
+  const path = request.nextUrl.pathname;
+  if (path.startsWith("/admin") && !user) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.search = `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
+    return NextResponse.redirect(url);
+  }
 
   return response;
 }

@@ -1,5 +1,26 @@
 import { createClient } from "@/lib/supabase/server";
-import type { Category, MaterialRow, BoqItemRow } from "@/types/db";
+import type { Category, MaterialRow, BoqItemRow, MaterialImage } from "@/types/db";
+
+export interface UnitRow {
+  code: string;
+  display: string;
+  description: string | null;
+}
+
+export interface SupplierRow {
+  id: string;
+  name: string;
+  contact: string | null;
+  notes: string | null;
+}
+
+export interface ProjectRow {
+  id: string;
+  code: string | null;
+  name: string;
+  location: string | null;
+  status: "active" | "archived";
+}
 
 export async function getCategories(): Promise<Category[]> {
   const sb = await createClient();
@@ -52,4 +73,53 @@ export async function getBrandsInUse(): Promise<{ id: string; name: string }[]> 
     .order("name");
   if (error) throw new Error(`getBrandsInUse: ${error.message}`);
   return data ?? [];
+}
+
+export async function getBrands(): Promise<{ id: string; name: string }[]> {
+  const sb = await createClient();
+  const { data, error } = await sb.from("brands").select("id, name").order("name");
+  if (error) throw new Error(`getBrands: ${error.message}`);
+  return data ?? [];
+}
+
+export async function getUnits(): Promise<UnitRow[]> {
+  const sb = await createClient();
+  const { data, error } = await sb
+    .from("units")
+    .select("code, display, description")
+    .order("code");
+  if (error) throw new Error(`getUnits: ${error.message}`);
+  return (data ?? []) as UnitRow[];
+}
+
+export async function getSuppliers(): Promise<SupplierRow[]> {
+  const sb = await createClient();
+  const { data, error } = await sb
+    .from("suppliers")
+    .select("id, name, contact, notes")
+    .order("name");
+  if (error) throw new Error(`getSuppliers: ${error.message}`);
+  return (data ?? []) as SupplierRow[];
+}
+
+export async function getProjects(): Promise<ProjectRow[]> {
+  const sb = await createClient();
+  const { data, error } = await sb
+    .from("projects")
+    .select("id, code, name, location, status")
+    .order("status")
+    .order("name");
+  if (error) throw new Error(`getProjects: ${error.message}`);
+  return (data ?? []) as ProjectRow[];
+}
+
+export async function getMaterialImages(): Promise<MaterialImage[]> {
+  const sb = await createClient();
+  const { data, error } = await sb
+    .from("material_images")
+    .select("id, material_id, storage_path, alt_text, sort_order, created_at")
+    .order("material_id")
+    .order("sort_order");
+  if (error) throw new Error(`getMaterialImages: ${error.message}`);
+  return (data ?? []) as MaterialImage[];
 }

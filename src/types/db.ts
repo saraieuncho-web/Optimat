@@ -26,12 +26,30 @@ export interface MaterialRow {
   version: string;
   properties: Record<string, unknown>;
   is_negotiable: boolean;
+  main_image_id: string | null;
   // joined fields from materials_with_uid view
   catalog_uid: string;
   category_name_en: string;
   category_name_ko: string | null;
   brand_name: string | null;
   default_unit_display: string | null;
+  main_image_path: string | null;
+}
+
+export interface MaterialImage {
+  id: string;
+  material_id: string;
+  storage_path: string;
+  alt_text: string | null;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface Profile {
+  user_id: string;
+  email: string;
+  display_name: string | null;
+  role: "admin" | "editor" | "viewer";
 }
 
 export interface BoqItemRow {

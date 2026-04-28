@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { BoqItemRow, Category, MaterialRow } from "@/types/db";
+import { publicImageUrl } from "@/lib/storage";
 
 const COMPARE_LIMIT = 4;
 
@@ -423,10 +424,19 @@ function Card({
         </span>
       </div>
 
-      <div className="h-20 bg-concrete-3 border border-line-2 grid place-items-center">
-        <span className="font-display text-3xl text-text-3 font-bold">
-          {m.category_code}
-        </span>
+      <div className="h-20 bg-concrete-3 border border-line-2 grid place-items-center overflow-hidden">
+        {publicImageUrl(m.main_image_path) ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={publicImageUrl(m.main_image_path) ?? ""}
+            alt={m.description ?? ""}
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          <span className="font-display text-3xl text-text-3 font-bold">
+            {m.category_code}
+          </span>
+        )}
       </div>
 
       <div className="text-xs text-text-1 leading-tight line-clamp-2">
@@ -496,10 +506,20 @@ function DetailPane({ m, boqs }: { m: MaterialRow; boqs: BoqItemRow[] }) {
     totalsByUnit.set(unitKey, cur);
   }
 
+  const heroUrl = publicImageUrl(m.main_image_path);
+
   return (
     <div className="p-5">
       {/* Unified material card — header + catalog + properties */}
       <div className="bg-concrete-0 border border-line-2 p-4 mb-5">
+        {heroUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={heroUrl}
+            alt={m.description ?? ""}
+            className="w-full aspect-[4/3] object-contain bg-concrete-2 border border-line-2 mb-3"
+          />
+        )}
         {/* Header */}
         <div className="font-mono text-[11px] text-hivis tracking-widest mb-1">
           {m.catalog_uid}

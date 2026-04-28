@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import type { BoqItemRow, MaterialRow } from "@/types/db";
+import { publicImageUrl } from "@/lib/storage";
 
 const formatVND = (v: number | null | undefined) =>
   v == null ? "—" : new Intl.NumberFormat("en-US").format(v);
@@ -121,17 +122,29 @@ export function CompareGrid({ materials, boqByMaterial }: Props) {
           style={{ gridTemplateColumns: colTemplate }}
         >
           <div className="p-3 bg-concrete-0 border-r border-line-2 text-[10px] text-text-4 uppercase tracking-widest font-medium" />
-          {materials.map((m) => (
-            <div
-              key={m.id}
-              className="p-3 border-r border-line-2 last:border-r-0 grid place-items-center bg-concrete-2"
-              style={{ height: 100 }}
-            >
-              <span className="font-display text-4xl text-text-3 font-bold">
-                {m.category_code}
-              </span>
-            </div>
-          ))}
+          {materials.map((m) => {
+            const url = publicImageUrl(m.main_image_path);
+            return (
+              <div
+                key={m.id}
+                className="border-r border-line-2 last:border-r-0 grid place-items-center bg-concrete-2 overflow-hidden"
+                style={{ height: 140 }}
+              >
+                {url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={url}
+                    alt={m.description ?? ""}
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <span className="font-display text-4xl text-text-3 font-bold">
+                    {m.category_code}
+                  </span>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {/* ========== CATALOG ATTRIBUTES ========== */}

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import type { Profile } from "@/types/db";
 
 interface NavItem {
   href: string;
@@ -36,12 +37,43 @@ const items: NavItem[] = [
   },
 ];
 
-export function Rail() {
+const adminItem: NavItem = {
+  href: "/admin",
+  title: "관리",
+  icon: (
+    <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <circle cx="9" cy="6" r="2.5" />
+      <path d="M3 15c0-3 2.7-5 6-5s6 2 6 5" />
+    </svg>
+  ),
+};
+
+export function Rail({ profile }: { profile: Profile | null }) {
   const pathname = usePathname();
+  const canAdmin = profile?.role === "admin" || profile?.role === "editor";
+  const navItems = canAdmin ? [...items, adminItem] : items;
+  const initials = (() => {
+    const src = (profile?.display_name ?? profile?.email ?? "").trim();
+    if (!src) return "?";
+    if (profile?.display_name) {
+      return src
+        .split(/\s+/)
+        .map((p) => p[0])
+        .filter(Boolean)
+        .slice(0, 2)
+        .join("")
+        .toUpperCase();
+    }
+    return src.slice(0, 2).toUpperCase();
+  })();
 
   return (
     <aside className="bg-concrete-1 border-r border-line-2 flex flex-col items-center py-2.5 w-[60px] min-h-screen sticky top-0">
-      <Link href="/" className="w-10 h-10 bg-hivis text-concrete-0 grid place-items-center font-display font-bold text-lg leading-none mb-4 relative" title="OPTIMAT">
+      <Link
+        href="/"
+        className="w-10 h-10 bg-hivis text-concrete-0 grid place-items-center font-display font-bold text-lg leading-none mb-4 relative"
+        title="OPTIMAT"
+      >
         OM
         <span
           className="absolute -bottom-1 left-0 right-0 h-1"
@@ -54,7 +86,7 @@ export function Rail() {
 
       <div className="w-5 h-px bg-line-2 my-1" />
 
-      {items.map((item) => {
+      {navItems.map((item) => {
         const active = pathname === item.href || pathname.startsWith(item.href + "/");
         return (
           <Link
@@ -73,44 +105,25 @@ export function Rail() {
         );
       })}
 
-      <div className="w-5 h-px bg-line-2 my-1" />
-
-      <button
-        className="w-10 h-10 grid place-items-center mb-1 text-text-2 hover:text-text-0 hover:bg-concrete-2"
-        title="공급사"
-      >
-        <svg viewBox="0 0 18 18" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.5">
-          <rect x="2.5" y="4" width="13" height="9" />
-          <path d="M2.5 7h13" />
-          <circle cx="5" cy="10" r="1" fill="currentColor" />
-        </svg>
-      </button>
-
-      <button
-        className="w-10 h-10 grid place-items-center mb-1 text-text-2 hover:text-text-0 hover:bg-concrete-2"
-        title="가격 이력"
-      >
-        <svg viewBox="0 0 18 18" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.5">
-          <path d="M2.5 14l4-4 3 3 6-7" />
-          <path d="M10 6h5.5v5.5" />
-        </svg>
-      </button>
-
       <div className="flex-1" />
 
-      <button
-        className="w-10 h-10 grid place-items-center mb-1 text-text-2 hover:text-text-0 hover:bg-concrete-2"
-        title="설정"
-      >
-        <svg viewBox="0 0 18 18" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="1.5">
-          <circle cx="9" cy="9" r="2.5" />
-          <path d="M9 2v2M9 14v2M2 9h2M14 9h2M4 4l1.5 1.5M12.5 12.5L14 14M14 4l-1.5 1.5M5.5 12.5L4 14" />
-        </svg>
-      </button>
-
-      <div className="w-7 h-7 grid place-items-center bg-concrete-3 border border-line-3 text-[10px] font-mono text-text-1 mt-1">
-        KP
-      </div>
+      {profile ? (
+        <Link
+          href="/logout"
+          title={`${profile.email} · 로그아웃`}
+          className="w-7 h-7 grid place-items-center bg-concrete-3 border border-line-3 text-[10px] font-mono text-text-1 mt-1 hover:bg-concrete-2"
+        >
+          {initials}
+        </Link>
+      ) : (
+        <Link
+          href="/login"
+          title="로그인"
+          className="w-7 h-7 grid place-items-center bg-concrete-3 border border-line-3 text-[10px] font-mono text-text-3 mt-1 hover:text-text-0 hover:bg-concrete-2"
+        >
+          ?
+        </Link>
+      )}
     </aside>
   );
 }
