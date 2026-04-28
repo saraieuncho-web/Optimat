@@ -1,4 +1,25 @@
-export default function Home() {
+import { createClient } from "@/lib/supabase/server";
+
+async function checkSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!url) return { ok: false, message: "NEXT_PUBLIC_SUPABASE_URL not set" };
+
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.getSession();
+    if (error) return { ok: false, message: error.message };
+    return {
+      ok: true,
+      message: new URL(url).hostname,
+    };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "unknown" };
+  }
+}
+
+export default async function Home() {
+  const supabase = await checkSupabase();
+
   return (
     <main className="flex-1 px-10 py-12 max-w-6xl mx-auto w-full">
       {/* Header — design system smoke test */}
@@ -16,10 +37,24 @@ export default function Home() {
         </div>
       </div>
 
-      <p className="text-text-2 mb-10 max-w-xl">
+      <p className="text-text-2 mb-6 max-w-xl">
         Phase 0 · 디자인 토큰이 Tailwind 4 <code className="font-mono text-hivis">@theme</code>
         으로 이식된 상태를 확인하는 스모크 테스트 페이지입니다.
       </p>
+
+      {/* Supabase connection status */}
+      <div
+        className={`flex items-center gap-3 mb-10 px-4 py-3 border font-mono text-xs ${
+          supabase.ok
+            ? "bg-ok-soft border-ok/30 text-ok"
+            : "bg-alert-soft border-alert/30 text-alert"
+        }`}
+      >
+        <span className="font-bold tracking-widest">
+          {supabase.ok ? "● SUPABASE / CONNECTED" : "✕ SUPABASE / FAILED"}
+        </span>
+        <span className="text-text-2 normal-case tracking-normal">{supabase.message}</span>
+      </div>
 
       {/* Color scale */}
       <section className="mb-10">
