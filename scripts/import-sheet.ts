@@ -32,6 +32,7 @@ function loadEnvLocal() {
 loadEnvLocal();
 
 const APPLY = process.argv.includes("--apply");
+const RESET = process.argv.includes("--reset");
 const FILE  = path.join(process.cwd(), "data", "sheet.xlsx");
 
 // ---------- Supabase client ----------
@@ -99,7 +100,7 @@ function normUnit(v: unknown): string | null {
   if (lower === "m²" || lower === "m2" || lower === "㎡") return "m2";
   if (lower === "set") return "set";
   if (lower === "ea" || lower === "each" || lower === "unit") return "ea";
-  if (lower === "m" || lower === "lm" || lower === "mt") return "m";
+  if (lower === "m" || lower === "lm" || lower === "mt" || lower === "md") return "m";
   if (lower === "kg") return "kg";
   if (lower === "l" || lower === "liter") return "l";
   if (lower === "roll") return "roll";
@@ -241,8 +242,24 @@ async function getOrCreate<T extends Record<string, unknown>>(
   return inserted.id as string;
 }
 
+async function resetDataTables(sb: SupabaseClient) {
+  // Order matters: BOQ items reference materials/projects/suppliers; materials reference brands.
+  // Categories and units are seed data — leave alone.
+  const tables = ["boq_items", "materials", "brands", "suppliers", "projects"];
+  for (const t of tables) {
+    const { error } = await sb.from(t).delete().gt("created_at", "1900-01-01");
+    if (error) throw new Error(`reset ${t}: ${error.message}`);
+    console.log(`  cleared ${t}`);
+  }
+}
+
 async function importToDb(rows: ParsedRow[]) {
   const sb = getClient();
+
+  if (RESET) {
+    console.log("Resetting data tables (keeping categories + units)…");
+    await resetDataTables(sb);
+  }
 
   // Caches to avoid round-trips
   const brandCache    = new Map<string, string>();
