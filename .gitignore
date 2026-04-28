@@ -37,6 +37,11 @@ yarn-error.log*
 # vercel
 .vercel
 
+# raw spreadsheet data (proprietary supplier prices, project quantities)
+/data/*.xlsx
+/data/*.csv
+/data/exports/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
