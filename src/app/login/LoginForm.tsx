@@ -34,7 +34,8 @@ export function LoginForm({ next }: { next: string }) {
 
   async function verifyCode(e: React.FormEvent) {
     e.preventDefault();
-    if (code.trim().length < 6) return;
+    const len = code.trim().length;
+    if (len < 6 || len > 10) return;
     setBusy(true);
     setError(null);
     const { error } = await supabase.auth.verifyOtp({
@@ -88,19 +89,19 @@ export function LoginForm({ next }: { next: string }) {
         <span className="text-text-0">{email}</span> 로 코드 발송
       </div>
       <label className="text-[10px] text-text-4 uppercase tracking-widest font-medium">
-        6자리 코드
+        인증 코드 (6~8자리)
       </label>
       <input
         type="text"
         inputMode="numeric"
-        pattern="[0-9]{6}"
-        maxLength={6}
+        pattern="[0-9]{6,10}"
+        maxLength={10}
         required
         autoFocus
         value={code}
         onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
         placeholder="000000"
-        className="bg-concrete-1 border border-line-2 focus:border-hivis outline-none px-3 py-2 font-mono text-lg tracking-[0.4em] text-text-0 text-center"
+        className="bg-concrete-1 border border-line-2 focus:border-hivis outline-none px-3 py-2 font-mono text-lg tracking-[0.3em] text-text-0 text-center"
       />
       {error && <div className="text-[11px] font-mono text-alert">{error}</div>}
       <div className="flex gap-2">
@@ -117,7 +118,7 @@ export function LoginForm({ next }: { next: string }) {
         </button>
         <button
           type="submit"
-          disabled={busy || code.length < 6}
+          disabled={busy || code.length < 6 || code.length > 10}
           className="flex-1 bg-hivis text-concrete-0 font-mono text-xs font-bold tracking-widest px-4 py-2.5 hover:brightness-110 disabled:opacity-50"
         >
           {busy ? "확인 중…" : "로그인 →"}
