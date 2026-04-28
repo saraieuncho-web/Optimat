@@ -1,12 +1,28 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { BoqItemRow, Category, MaterialRow } from "@/types/db";
 
 interface Props {
   materials: MaterialRow[];
   categories: Category[];
   boqItems: BoqItemRow[];
+}
+
+// Snake_case → human label, with manual overrides.
+const KEY_LABELS: Record<string, string> = {
+  size_mm: "Size (mm)",
+  material: "Material",
+  _brand: "Brand",
+};
+const humanizeKey = (k: string): string =>
+  KEY_LABELS[k] ??
+  k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+interface SubFilter {
+  key: string;        // JSONB key, or "_brand" for brand fallback
+  label: string;
+  values: string[];   // distinct, sorted
 }
 
 const formatVND = (v: number | null | undefined) =>
@@ -19,28 +35,9 @@ const formatNum = (v: number | null | undefined) =>
 
 export function BrowserView({ materials, categories, boqItems }: Props) {
   const [selectedCat, setSelectedCat] = useState<string>("all");
-  const [selectedBrand, setSelectedBrand] = useState<string>("all");
+  const [selections, setSelections] = useState<Record<string, Set<string>>>({});
   const [search, setSearch] = useState("");
-  const [maxPrice, setMaxPrice] = useState<number>(Number.MAX_SAFE_INTEGER);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-
-  const brands = useMemo(() => {
-    const set = new Set<string>();
-    for (const m of materials) {
-      if (m.brand_name) set.add(m.brand_name);
-    }
-    return [...set].sort();
-  }, [materials]);
-
-  const priceCeiling = useMemo(() => {
-    let max = 0;
-    for (const m of materials) {
-      if (m.default_unit_price_vnd && m.default_unit_price_vnd > max) {
-        max = m.default_unit_price_vnd;
-      }
-    }
-    return Math.ceil(max / 1_000_000) * 1_000_000 || 50_000_000;
-  }, [materials]);
 
   // Index BOQ items by material for O(1) lookup.
   const boqByMaterial = useMemo(() => {
@@ -53,12 +50,87 @@ export function BrowserView({ materials, categories, boqItems }: Props) {
     return map;
   }, [boqItems]);
 
+  // Materials in the currently selected category (cheap pre-filter).
+  const inCategory = useMemo(
+    () =>
+      selectedCat === "all"
+        ? materials
+        : materials.filter((m) => m.category_code === selectedCat),
+    [materials, selectedCat],
+  );
+
+  // ─────────────────────────────────────────────────────────────────
+  // Adaptive sub-filters: scan JSONB property keys with variety,
+  // and fall back to brand if no JSONB property is useful.
+  // Only shown when a specific category is selected.
+  // ─────────────────────────────────────────────────────────────────
+  const subFilters: SubFilter[] = useMemo(() => {
+    if (selectedCat === "all" || inCategory.length === 0) return [];
+
+    const candidates: SubFilter[] = [];
+
+    // 1) JSONB property keys with ≥ 2 distinct non-empty values
+    const propKeys = new Set<string>();
+    for (const m of inCategory) {
+      for (const k of Object.keys(m.properties as Record<string, unknown>)) {
+        propKeys.add(k);
+      }
+    }
+    for (const key of [...propKeys].sort()) {
+      const values = new Set<string>();
+      for (const m of inCategory) {
+        const v = (m.properties as Record<string, unknown>)[key];
+        if (v != null && String(v).trim() !== "") values.add(String(v));
+      }
+      if (values.size >= 2) {
+        candidates.push({
+          key,
+          label: humanizeKey(key),
+          values: [...values].sort(),
+        });
+      }
+    }
+
+    // 2) Brand fallback when nothing above qualified.
+    if (candidates.length === 0) {
+      const brandValues = new Set<string>();
+      for (const m of inCategory) {
+        if (m.brand_name) brandValues.add(m.brand_name);
+      }
+      if (brandValues.size >= 2) {
+        candidates.push({
+          key: "_brand",
+          label: "Brand",
+          values: [...brandValues].sort(),
+        });
+      }
+    }
+
+    return candidates;
+  }, [inCategory, selectedCat]);
+
+  // Reset sub-filter selections whenever category or available filters change.
+  useEffect(() => {
+    setSelections({});
+  }, [selectedCat]);
+
+  // Apply category + sub-filters + search.
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return materials.filter((m) => {
-      if (selectedCat !== "all" && m.category_code !== selectedCat) return false;
-      if (selectedBrand !== "all" && m.brand_name !== selectedBrand) return false;
-      if (m.default_unit_price_vnd != null && m.default_unit_price_vnd > maxPrice) return false;
+    return inCategory.filter((m) => {
+      // Sub-filter checks (multi-select within group → OR; across groups → AND)
+      for (const [key, selectedSet] of Object.entries(selections)) {
+        if (selectedSet.size === 0) continue;
+        const value =
+          key === "_brand"
+            ? m.brand_name
+            : (() => {
+                const v = (m.properties as Record<string, unknown>)[key];
+                return v == null || v === "" ? null : String(v);
+              })();
+        if (!value || !selectedSet.has(value)) return false;
+      }
+
       if (q) {
         const hay =
           `${m.catalog_uid} ${m.code ?? ""} ${m.brand_name ?? ""} ${m.description ?? ""}`.toLowerCase();
@@ -66,19 +138,35 @@ export function BrowserView({ materials, categories, boqItems }: Props) {
       }
       return true;
     });
-  }, [materials, selectedCat, selectedBrand, maxPrice, search]);
+  }, [inCategory, selections, search]);
 
   const selected = selectedId
     ? materials.find((m) => m.id === selectedId) ?? null
     : null;
   const selectedBoqs = selected ? boqByMaterial.get(selected.id) ?? [] : [];
 
-  // Categories with at least one material
   const catCounts = useMemo(() => {
     const m = new Map<string, number>();
     for (const x of materials) m.set(x.category_code, (m.get(x.category_code) ?? 0) + 1);
     return m;
   }, [materials]);
+
+  function toggleValue(key: string, value: string) {
+    setSelections((prev) => {
+      const cur = new Set(prev[key] ?? []);
+      if (cur.has(value)) cur.delete(value);
+      else cur.add(value);
+      return { ...prev, [key]: cur };
+    });
+  }
+
+  function clearGroup(key: string) {
+    setSelections((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
 
   return (
     <div className="grid grid-cols-[240px_1fr_400px] flex-1 min-w-0">
@@ -89,9 +177,8 @@ export function BrowserView({ materials, categories, boqItems }: Props) {
           <button
             onClick={() => {
               setSelectedCat("all");
-              setSelectedBrand("all");
+              setSelections({});
               setSearch("");
-              setMaxPrice(Number.MAX_SAFE_INTEGER);
             }}
             className="text-[10px] font-mono text-text-3 hover:text-hivis"
           >
@@ -118,42 +205,36 @@ export function BrowserView({ materials, categories, boqItems }: Props) {
             ))}
         </FilterGroup>
 
-        <FilterGroup title="Brand" count={brands.length}>
-          <Chip
-            active={selectedBrand === "all"}
-            onClick={() => setSelectedBrand("all")}
-            label="All"
-          />
-          {brands.map((b) => (
-            <Chip
-              key={b}
-              active={selectedBrand === b}
-              onClick={() => setSelectedBrand(b)}
-              label={b}
-            />
-          ))}
-        </FilterGroup>
-
-        <div className="mb-4">
-          <div className="text-[10px] text-text-4 uppercase tracking-widest mb-1.5 font-medium flex items-center gap-2">
-            Max Price
-            <span className="text-text-3 normal-case tracking-normal font-mono">VND</span>
-          </div>
-          <div className="flex items-center gap-2 mt-1">
-            <input
-              type="range"
-              min={0}
-              max={priceCeiling}
-              step={Math.max(100_000, Math.round(priceCeiling / 100))}
-              value={maxPrice === Number.MAX_SAFE_INTEGER ? priceCeiling : maxPrice}
-              onChange={(e) => setMaxPrice(Number(e.target.value))}
-              className="flex-1 h-0.5 bg-concrete-3 outline-none accent-hivis"
-            />
-            <span className="font-mono text-[11px] text-text-2 min-w-[60px] text-right">
-              {formatVND(maxPrice === Number.MAX_SAFE_INTEGER ? priceCeiling : maxPrice)}
-            </span>
-          </div>
-        </div>
+        {/* Adaptive sub-filters — JSONB props w/ variety, or brand fallback */}
+        {subFilters.map((f) => {
+          const selectedSet = selections[f.key] ?? new Set<string>();
+          return (
+            <FilterGroup
+              key={f.key}
+              title={f.label}
+              count={f.values.length}
+              right={
+                selectedSet.size > 0 ? (
+                  <button
+                    onClick={() => clearGroup(f.key)}
+                    className="text-[9px] font-mono text-text-3 hover:text-hivis"
+                  >
+                    clear
+                  </button>
+                ) : null
+              }
+            >
+              {f.values.map((v) => (
+                <Chip
+                  key={v}
+                  active={selectedSet.has(v)}
+                  onClick={() => toggleValue(f.key, v)}
+                  label={v}
+                />
+              ))}
+            </FilterGroup>
+          );
+        })}
       </aside>
 
       {/* ========== BROWSE ========== */}
@@ -184,7 +265,6 @@ export function BrowserView({ materials, categories, boqItems }: Props) {
                   m={m}
                   active={selectedId === m.id}
                   onClick={() => setSelectedId(m.id)}
-                  boqCount={(boqByMaterial.get(m.id) ?? []).length}
                 />
               ))}
             </div>
@@ -192,8 +272,9 @@ export function BrowserView({ materials, categories, boqItems }: Props) {
         </div>
       </section>
 
-      {/* ========== DETAIL ========== */}
-      <aside className="bg-concrete-1 border-l border-line-2 overflow-y-auto">
+      {/* ========== DETAIL ==========
+          Sticky so it stays in view while the cards/page scroll. */}
+      <aside className="bg-concrete-1 border-l border-line-2 overflow-y-auto sticky top-0 self-start max-h-screen">
         {selected ? <DetailPane m={selected} boqs={selectedBoqs} /> : <DetailEmpty />}
       </aside>
     </div>
@@ -207,10 +288,12 @@ export function BrowserView({ materials, categories, boqItems }: Props) {
 function FilterGroup({
   title,
   count,
+  right,
   children,
 }: {
   title: string;
   count?: number;
+  right?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -220,6 +303,7 @@ function FilterGroup({
         {count != null && (
           <span className="text-text-3 normal-case tracking-normal font-mono">{count}</span>
         )}
+        {right != null && <span className="ml-auto">{right}</span>}
       </div>
       <div className="flex flex-wrap gap-1">{children}</div>
     </div>
@@ -257,12 +341,10 @@ function Card({
   m,
   active,
   onClick,
-  boqCount,
 }: {
   m: MaterialRow;
   active: boolean;
   onClick: () => void;
-  boqCount: number;
 }) {
   const props = m.properties as Record<string, unknown>;
   const size = typeof props.size_mm === "string" ? props.size_mm : null;
@@ -285,18 +367,10 @@ function Card({
         </span>
       </div>
 
-      <div className="h-20 bg-concrete-3 border border-line-2 grid place-items-center relative">
+      <div className="h-20 bg-concrete-3 border border-line-2 grid place-items-center">
         <span className="font-display text-3xl text-text-3 font-bold">
           {m.category_code}
         </span>
-        {boqCount > 0 && (
-          <span
-            className="absolute top-1 right-1 text-[9px] font-mono text-caution px-1 border border-caution/40 bg-caution-soft"
-            title={`Used in ${boqCount} BOQ entr${boqCount === 1 ? "y" : "ies"}`}
-          >
-            {boqCount}× BOQ
-          </span>
-        )}
       </div>
 
       <div className="text-xs text-text-1 leading-tight line-clamp-2">
@@ -370,43 +444,41 @@ function DetailPane({ m, boqs }: { m: MaterialRow; boqs: BoqItemRow[] }) {
         ))}
       </div>
 
-      {/* BOQ Usage — every project context this material was used in */}
-      <Section title={`BOQ Usage (${boqs.length})`}>
-        {boqs.length === 0 ? (
-          <div className="text-[11px] text-text-3 italic">
-            Not yet referenced by any project BOQ.
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {boqs.map((b) => (
-              <BoqCard key={b.id} b={b} />
-            ))}
-            {boqs.length > 1 && (
-              <div className="border-t border-line-2 pt-2 mt-2 space-y-1">
-                <div className="text-[9px] text-text-4 uppercase tracking-widest font-medium">
-                  Totals
-                </div>
-                {[...totalsByUnit.values()].map((t) => (
-                  <div key={t.unit} className="flex justify-between text-[11px] font-mono">
-                    <span className="text-text-2">
-                      Qty {t.unit}
-                    </span>
-                    <span className="text-text-0">{formatNum(t.qty)}</span>
-                  </div>
-                ))}
-                <div className="flex justify-between text-[11px] font-mono">
-                  <span className="text-text-2">Total value</span>
-                  <span className="text-hivis font-bold">
-                    {formatVND(
-                      [...totalsByUnit.values()].reduce((a, t) => a + t.value, 0),
-                    )} VND
-                  </span>
-                </div>
+      {/* Project usage — header label intentionally omitted */}
+      {boqs.length === 0 ? (
+        <div className="text-[11px] text-text-3 italic">
+          Not yet referenced by any project BOQ.
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {boqs.map((b) => (
+            <BoqCard key={b.id} b={b} />
+          ))}
+          {boqs.length > 1 && (
+            <div className="border-t border-line-2 pt-2 mt-2 space-y-1">
+              <div className="text-[9px] text-text-4 uppercase tracking-widest font-medium">
+                Totals
               </div>
-            )}
-          </div>
-        )}
-      </Section>
+              {[...totalsByUnit.values()].map((t) => (
+                <div key={t.unit} className="flex justify-between text-[11px] font-mono">
+                  <span className="text-text-2">
+                    Qty {t.unit}
+                  </span>
+                  <span className="text-text-0">{formatNum(t.qty)}</span>
+                </div>
+              ))}
+              <div className="flex justify-between text-[11px] font-mono">
+                <span className="text-text-2">Total value</span>
+                <span className="text-hivis font-bold">
+                  {formatVND(
+                    [...totalsByUnit.values()].reduce((a, t) => a + t.value, 0),
+                  )} VND
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -457,17 +529,6 @@ function BoqCard({ b }: { b: BoqItemRow }) {
       {b.remarks && (
         <KVStacked k="Remarks" v={b.remarks} />
       )}
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="mb-5">
-      <div className="text-[10px] text-text-4 uppercase tracking-widest mb-2 font-medium">
-        {title}
-      </div>
-      {children}
     </div>
   );
 }
