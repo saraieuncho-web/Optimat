@@ -1,7 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { BoqItemRow, Category, MaterialRow } from "@/types/db";
+
+const COMPARE_LIMIT = 4;
 
 interface Props {
   materials: MaterialRow[];
@@ -34,10 +37,27 @@ const formatNum = (v: number | null | undefined) =>
     : new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(v);
 
 export function BrowserView({ materials, categories, boqItems }: Props) {
+  const router = useRouter();
   const [selectedCat, setSelectedCat] = useState<string>("all");
   const [selections, setSelections] = useState<Record<string, Set<string>>>({});
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tray, setTray] = useState<string[]>([]);
+
+  function toggleTray(id: string) {
+    setTray((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= COMPARE_LIMIT) return prev;
+      return [...prev, id];
+    });
+  }
+  function clearTray() {
+    setTray([]);
+  }
+  function compareNow() {
+    if (tray.length < 1) return;
+    router.push(`/compare?ids=${tray.join(",")}`);
+  }
 
   // Index BOQ items by material for O(1) lookup.
   const boqByMaterial = useMemo(() => {
@@ -264,7 +284,10 @@ export function BrowserView({ materials, categories, boqItems }: Props) {
                   key={m.id}
                   m={m}
                   active={selectedId === m.id}
+                  inTray={tray.includes(m.id)}
+                  trayFull={tray.length >= COMPARE_LIMIT}
                   onClick={() => setSelectedId(m.id)}
+                  onToggleTray={() => toggleTray(m.id)}
                 />
               ))}
             </div>
@@ -277,6 +300,17 @@ export function BrowserView({ materials, categories, boqItems }: Props) {
       <aside className="bg-concrete-1 border-l border-line-2 overflow-y-auto sticky top-0 self-start max-h-screen">
         {selected ? <DetailPane m={selected} boqs={selectedBoqs} /> : <DetailEmpty />}
       </aside>
+
+      {/* ========== COMPARE TRAY (floating bottom bar) ========== */}
+      {tray.length > 0 && (
+        <CompareTray
+          materials={materials}
+          ids={tray}
+          onRemove={toggleTray}
+          onClear={clearTray}
+          onCompare={compareNow}
+        />
+      )}
     </div>
   );
 }
@@ -340,22 +374,44 @@ function Chip({
 function Card({
   m,
   active,
+  inTray,
+  trayFull,
   onClick,
+  onToggleTray,
 }: {
   m: MaterialRow;
   active: boolean;
+  inTray: boolean;
+  trayFull: boolean;
   onClick: () => void;
+  onToggleTray: () => void;
 }) {
   const props = m.properties as Record<string, unknown>;
   const size = typeof props.size_mm === "string" ? props.size_mm : null;
   const material = typeof props.material === "string" ? props.material : null;
 
+  function handleCardClick(e: React.MouseEvent<HTMLDivElement>) {
+    // Ignore clicks that originate inside the tray-toggle button.
+    if ((e.target as HTMLElement).closest("[data-tray-toggle]")) return;
+    onClick();
+  }
+  function handleCardKey(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onClick();
+    }
+  }
+
   return (
-    <button
-      onClick={onClick}
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={handleCardClick}
+      onKeyDown={handleCardKey}
       className={[
-        "text-left p-3 border bg-concrete-1 hover:bg-concrete-2 transition-colors flex flex-col gap-2",
+        "text-left p-3 border bg-concrete-1 hover:bg-concrete-2 transition-colors flex flex-col gap-2 cursor-pointer relative",
         active ? "border-hivis ring-1 ring-hivis" : "border-line-2",
+        inTray ? "ring-1 ring-caution/60" : "",
       ].join(" ")}
     >
       <div className="flex items-center justify-between gap-2">
@@ -393,7 +449,36 @@ function Card({
           <span className="text-text-3 ml-1">{m.default_unit_display ?? ""}</span>
         </span>
       </div>
-    </button>
+
+      {/* Tray toggle */}
+      <button
+        type="button"
+        data-tray-toggle
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!inTray && trayFull) return;
+          onToggleTray();
+        }}
+        disabled={!inTray && trayFull}
+        title={
+          inTray
+            ? "Remove from compare"
+            : trayFull
+              ? `Compare bay full (max ${COMPARE_LIMIT})`
+              : "Add to compare"
+        }
+        className={[
+          "absolute top-2 right-2 w-6 h-6 grid place-items-center font-mono text-[12px] leading-none border transition-colors",
+          inTray
+            ? "bg-caution text-concrete-0 border-caution"
+            : trayFull
+              ? "bg-concrete-2 border-line-2 text-text-4 cursor-not-allowed"
+              : "bg-concrete-2 border-line-2 text-text-2 hover:text-caution hover:border-caution/60",
+        ].join(" ")}
+      >
+        {inTray ? "✓" : "+"}
+      </button>
+    </div>
   );
 }
 
@@ -568,6 +653,76 @@ function DetailEmpty() {
         Select a card<br />
         to view details
       </div>
+    </div>
+  );
+}
+
+function CompareTray({
+  materials,
+  ids,
+  onRemove,
+  onClear,
+  onCompare,
+}: {
+  materials: MaterialRow[];
+  ids: string[];
+  onRemove: (id: string) => void;
+  onClear: () => void;
+  onCompare: () => void;
+}) {
+  const items = ids
+    .map((id) => materials.find((m) => m.id === id))
+    .filter((m): m is MaterialRow => Boolean(m));
+
+  return (
+    <div
+      className="fixed bottom-3 left-1/2 -translate-x-1/2 z-50 bg-concrete-1 border border-line-3 shadow-2xl flex items-center gap-3 px-3 py-2"
+      style={{ minWidth: 380 }}
+    >
+      <div className="flex flex-col items-start min-w-[80px]">
+        <span className="text-[9px] text-text-4 uppercase tracking-widest font-medium leading-none">
+          Compare Bay
+        </span>
+        <span className="font-mono text-sm text-text-0 font-bold leading-tight">
+          {items.length}
+          <span className="text-text-3"> / {COMPARE_LIMIT}</span>
+        </span>
+      </div>
+
+      <div className="flex flex-wrap gap-1 max-w-[400px]">
+        {items.map((m) => (
+          <span
+            key={m.id}
+            className="font-mono text-[10px] bg-caution-soft border border-caution/40 text-caution px-1.5 py-0.5 flex items-center gap-1.5"
+          >
+            {m.catalog_uid}
+            <button
+              type="button"
+              onClick={() => onRemove(m.id)}
+              className="text-caution hover:text-text-0 leading-none"
+              title="Remove"
+            >
+              ×
+            </button>
+          </span>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        onClick={onClear}
+        className="text-[10px] font-mono text-text-3 hover:text-alert ml-auto px-2"
+      >
+        Clear
+      </button>
+      <button
+        type="button"
+        onClick={onCompare}
+        disabled={items.length === 0}
+        className="bg-hivis text-concrete-0 font-mono text-[11px] font-bold tracking-widest px-3 py-1.5 hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        COMPARE NOW →
+      </button>
     </div>
   );
 }
