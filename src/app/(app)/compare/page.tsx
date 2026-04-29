@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getAllBoqItems, getMaterials } from "@/lib/db";
+import { getProfile } from "@/lib/auth";
 import { CompareGrid } from "./CompareGrid";
 
 export const dynamic = "force-dynamic";
@@ -15,9 +16,10 @@ export default async function ComparePage({
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const [allMaterials, allBoqs] = await Promise.all([
+  const [allMaterials, allBoqs, profile] = await Promise.all([
     getMaterials(),
     getAllBoqItems(),
+    getProfile(),
   ]);
 
   // Preserve the order user picked in the tray.
@@ -35,7 +37,10 @@ export default async function ComparePage({
 
   return (
     <>
-      <header className="h-14 border-b border-line-2 px-5 flex items-center bg-concrete-0">
+      <header
+        className="h-14 border-b border-line-2 px-5 flex items-center bg-concrete-0"
+        data-print-hide
+      >
         <div>
           <div className="text-[10px] text-text-4 uppercase tracking-widest font-medium">
             Material Control Center
@@ -61,7 +66,11 @@ export default async function ComparePage({
       {materials.length === 0 ? (
         <EmptyState />
       ) : (
-        <CompareGrid materials={materials} boqByMaterial={boqByMaterial} />
+        <CompareGrid
+          materials={materials}
+          boqByMaterial={boqByMaterial}
+          profile={profile}
+        />
       )}
     </>
   );

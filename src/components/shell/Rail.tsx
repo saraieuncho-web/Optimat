@@ -68,7 +68,10 @@ export function Rail({ profile }: { profile: Profile | null }) {
   })();
 
   return (
-    <aside className="bg-concrete-1 border-r border-line-2 flex flex-col items-center py-2.5 w-[60px] min-h-screen sticky top-0">
+    <aside
+      className="bg-concrete-1 border-r border-line-2 flex flex-col items-center py-2.5 w-[60px] min-h-screen sticky top-0"
+      data-print-hide
+    >
       <Link
         href="/"
         className="w-10 h-10 bg-hivis text-concrete-0 grid place-items-center font-display font-bold text-lg leading-none mb-4 relative"

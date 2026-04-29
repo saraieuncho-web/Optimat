@@ -1,13 +1,15 @@
 import { getAllBoqItems, getCategories, getMaterials } from "@/lib/db";
+import { getProfile } from "@/lib/auth";
 import { BrowserView } from "./BrowserView";
 
 export const dynamic = "force-dynamic"; // always fresh during Phase 2 dev
 
 export default async function BrowsePage() {
-  const [materials, categories, boqItems] = await Promise.all([
+  const [materials, categories, boqItems, profile] = await Promise.all([
     getMaterials(),
     getCategories(),
     getAllBoqItems(),
+    getProfile(),
   ]);
 
   const projectCount = new Set(boqItems.map((b) => b.project_name)).size;
@@ -32,7 +34,12 @@ export default async function BrowsePage() {
         </div>
       </header>
 
-      <BrowserView materials={materials} categories={categories} boqItems={boqItems} />
+      <BrowserView
+        materials={materials}
+        categories={categories}
+        boqItems={boqItems}
+        profile={profile}
+      />
     </>
   );
 }

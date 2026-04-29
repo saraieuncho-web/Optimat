@@ -50,6 +50,8 @@ function getClient(): SupabaseClient {
 // ---------- Row types ----------
 type RawRow = Record<string, unknown>;
 
+type StatusValue = "draft" | "catalog" | "archived";
+
 interface ParsedRow {
   /** UID parts */
   category_code: string;          // "TL", "SN"
@@ -64,13 +66,26 @@ interface ParsedRow {
   /** BOQ */
   quantity: number | null;
   unit_code: string | null;       // "m2", "set", ...
-  unit_price_vnd: number | null;
+  unit_price_vnd: number | null;  // → materials.internal_price_vnd
+  markup_percent: number;         // optional column from sheet, default 0
+  status: StatusValue;            // optional column from sheet, default 'catalog'
   supplier_name: string | null;
   application: string | null;
   remarks: string | null;
   /** Provenance for error reporting */
   _sheet: string;
   _row: number;
+}
+
+function parseStatus(v: unknown): StatusValue {
+  const t = (typeof v === "string" ? v : "").trim().toLowerCase();
+  if (t === "draft" || t === "archived") return t;
+  return "catalog";
+}
+function parseMarkup(v: unknown): number {
+  if (v === null || v === undefined || v === "") return 0;
+  const num = typeof v === "number" ? v : Number(String(v).replace(/[^0-9.\-]/g, ""));
+  return Number.isFinite(num) ? num : 0;
 }
 
 // ---------- Helpers ----------
@@ -126,6 +141,8 @@ function parseTileSheet(rows: RawRow[], sheetName: string): ParsedRow[] {
     quantity: n(r["Q'ty / Số lượng"]),
     unit_code: normUnit(r["Unit / Đơn vị"]),
     unit_price_vnd: n(r["Unit Price / Đơn giá (VND)"]),
+    markup_percent: parseMarkup(r["Markup %"]),
+    status: parseStatus(r["Status"]),
     supplier_name: s(r["Supplier / Nhà cung cấp"]),
     application: s(r["Application / Vị trí thi công"]),
     remarks: s(r["Remarks / Ghi chú"]),
@@ -146,6 +163,8 @@ function parseSanitarySheet(rows: RawRow[], sheetName: string): ParsedRow[] {
     quantity: n(r["Q'ty / Số lượng"]),
     unit_code: normUnit(r["Unit / Đơn vị"]),
     unit_price_vnd: n(r["Unit Price / Đơn giá (VND)"]),
+    markup_percent: parseMarkup(r["Markup %"]),
+    status: parseStatus(r["Status"]),
     supplier_name: s(r["Supplier / Nhà cung cấp"]),
     application: null,
     remarks: null,
@@ -321,7 +340,9 @@ async function importToDb(rows: ParsedRow[]) {
             code: r.vendor_code,
             description: r.description,
             default_unit_code: r.unit_code,
-            default_unit_price_vnd: r.unit_price_vnd,
+            internal_price_vnd: r.unit_price_vnd,
+            markup_percent: r.markup_percent,
+            status: r.status,
             properties: r.properties,
           })
           .eq("id", material_id);
@@ -337,7 +358,9 @@ async function importToDb(rows: ParsedRow[]) {
             code: r.vendor_code,
             description: r.description,
             default_unit_code: r.unit_code,
-            default_unit_price_vnd: r.unit_price_vnd,
+            internal_price_vnd: r.unit_price_vnd,
+            markup_percent: r.markup_percent,
+            status: r.status,
             properties: r.properties,
           })
           .select("id")

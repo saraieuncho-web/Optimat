@@ -3,17 +3,20 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth";
+import type { MaterialStatus } from "@/types/db";
 
 export interface MaterialPatch {
   brand_id?: string | null;
   code?: string | null;
   description?: string | null;
   default_unit_code?: string | null;
-  default_unit_price_vnd?: number | null;
+  internal_price_vnd?: number | null;
+  markup_percent?: number;
   default_grade?: "H" | "M" | "S" | "V" | null;
   version?: string;
   is_negotiable?: boolean;
   properties?: Record<string, unknown>;
+  status?: MaterialStatus;
 }
 
 async function nextSerial(category_code: string): Promise<string> {
@@ -31,7 +34,10 @@ async function nextSerial(category_code: string): Promise<string> {
   return (n + 1).toString().padStart(3, "0");
 }
 
-export async function createMaterial(category_code: string) {
+export async function createMaterial(
+  category_code: string,
+  status: MaterialStatus = "catalog",
+) {
   await requireRole("editor", "/admin/materials");
   const sb = await createClient();
   const serial = await nextSerial(category_code);
@@ -43,6 +49,7 @@ export async function createMaterial(category_code: string) {
       description: "",
       version: "V1",
       properties: {},
+      status,
     })
     .select("id")
     .single();

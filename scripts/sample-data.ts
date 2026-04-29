@@ -21,7 +21,7 @@ const sb = createClient(
   console.log("\n--- 5 random tile materials (catalog view) ---");
   const { data: tiles } = await sb
     .from("materials_with_uid")
-    .select("catalog_uid, brand_name, code, description, default_unit_price_vnd, default_unit_display, properties")
+    .select("catalog_uid, brand_name, code, description, internal_price_vnd, public_price_vnd, default_unit_display, status, properties")
     .eq("category_code", "TL")
     .limit(5);
   console.table(tiles);

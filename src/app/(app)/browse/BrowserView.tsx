@@ -2,8 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import type { BoqItemRow, Category, MaterialRow } from "@/types/db";
+import type {
+  BoqItemRow,
+  Category,
+  MaterialRow,
+  MaterialStatus,
+  Profile,
+} from "@/types/db";
 import { publicImageUrl } from "@/lib/storage";
+import { createCandidate } from "./actions";
 
 const COMPARE_LIMIT = 4;
 
@@ -11,6 +18,7 @@ interface Props {
   materials: MaterialRow[];
   categories: Category[];
   boqItems: BoqItemRow[];
+  profile: Profile | null;
 }
 
 // Snake_case → human label, with manual overrides.
@@ -37,13 +45,34 @@ const formatNum = (v: number | null | undefined) =>
     ? "—"
     : new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(v);
 
-export function BrowserView({ materials, categories, boqItems }: Props) {
+export function BrowserView({ materials, categories, boqItems, profile }: Props) {
   const router = useRouter();
   const [selectedCat, setSelectedCat] = useState<string>("all");
   const [selections, setSelections] = useState<Record<string, Set<string>>>({});
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tray, setTray] = useState<string[]>([]);
+  const [includeDrafts, setIncludeDrafts] = useState(false);
+  const [candidateError, setCandidateError] = useState<string | null>(null);
+  const canCreateCandidate =
+    profile?.role === "admin" || profile?.role === "editor";
+
+  async function handleCreateCandidate(category_code: string) {
+    setCandidateError(null);
+    const r = await createCandidate(category_code);
+    if ("error" in r) {
+      setCandidateError(r.error);
+      return;
+    }
+    // Show the freshly minted draft and add it to the compare tray.
+    setIncludeDrafts(true);
+    setSelectedCat(category_code);
+    setSelectedId(r.id);
+    setTray((prev) =>
+      prev.includes(r.id) || prev.length >= COMPARE_LIMIT ? prev : [...prev, r.id],
+    );
+    router.refresh();
+  }
 
   function toggleTray(id: string) {
     setTray((prev) => {
@@ -71,12 +100,33 @@ export function BrowserView({ materials, categories, boqItems }: Props) {
     return map;
   }, [boqItems]);
 
+  // Apply status filter first — by default the public-facing browse only shows
+  // 'catalog' status. Editors can opt into seeing 'draft' candidates via toggle.
+  const statusVisible = useMemo(() => {
+    return materials.filter((m) => {
+      if (m.status === "archived") return false;
+      if (m.status === "draft" && !includeDrafts) return false;
+      return true;
+    });
+  }, [materials, includeDrafts]);
+
   // Materials in the currently selected category (cheap pre-filter).
   const inCategory = useMemo(
     () =>
       selectedCat === "all"
-        ? materials
-        : materials.filter((m) => m.category_code === selectedCat),
+        ? statusVisible
+        : statusVisible.filter((m) => m.category_code === selectedCat),
+    [statusVisible, selectedCat],
+  );
+
+  // Counts for the status toggle label.
+  const draftCount = useMemo(
+    () =>
+      materials.filter(
+        (m) =>
+          m.status === "draft" &&
+          (selectedCat === "all" || m.category_code === selectedCat),
+      ).length,
     [materials, selectedCat],
   );
 
@@ -168,9 +218,10 @@ export function BrowserView({ materials, categories, boqItems }: Props) {
 
   const catCounts = useMemo(() => {
     const m = new Map<string, number>();
-    for (const x of materials) m.set(x.category_code, (m.get(x.category_code) ?? 0) + 1);
+    for (const x of statusVisible)
+      m.set(x.category_code, (m.get(x.category_code) ?? 0) + 1);
     return m;
-  }, [materials]);
+  }, [statusVisible]);
 
   function toggleValue(key: string, value: string) {
     setSelections((prev) => {
@@ -200,12 +251,56 @@ export function BrowserView({ materials, categories, boqItems }: Props) {
               setSelectedCat("all");
               setSelections({});
               setSearch("");
+              setIncludeDrafts(false);
             }}
             className="text-[10px] font-mono text-text-3 hover:text-hivis"
           >
             Reset all
           </button>
         </div>
+
+        {canCreateCandidate && (
+          <div className="mb-4 border border-line-2 bg-concrete-0 p-2.5">
+            <div className="text-[10px] text-text-4 uppercase tracking-widest font-medium mb-2">
+              새 후보 자재 등록
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {categories.map((c) => (
+                <button
+                  key={c.code}
+                  onClick={() => handleCreateCandidate(c.code)}
+                  title={`${c.name_en} 카테고리에 빈 draft 추가`}
+                  className="text-[10px] font-mono px-1.5 py-0.5 border border-line-2 text-text-2 hover:text-hivis hover:border-hivis-border"
+                >
+                  + {c.code}
+                </button>
+              ))}
+            </div>
+            {candidateError && (
+              <div className="mt-2 text-[10px] font-mono text-alert break-words">
+                {candidateError}
+              </div>
+            )}
+            <p className="mt-2 text-[9px] font-mono text-text-4 leading-snug">
+              draft 으로 즉시 생성 → 우측에서 입력 → 비교 가능
+            </p>
+          </div>
+        )}
+
+        {(canCreateCandidate || draftCount > 0) && (
+          <FilterGroup title="Status">
+            <Chip
+              active={!includeDrafts}
+              onClick={() => setIncludeDrafts(false)}
+              label="catalog only"
+            />
+            <Chip
+              active={includeDrafts}
+              onClick={() => setIncludeDrafts(true)}
+              label={`+ drafts ${draftCount}`}
+            />
+          </FilterGroup>
+        )}
 
         <FilterGroup title="Category" count={categories.length}>
           <Chip
@@ -455,10 +550,16 @@ function Card({
           {m.brand_name ?? "—"}
         </span>
         <span className="font-mono text-xs text-text-0 whitespace-nowrap">
-          {formatVND(m.default_unit_price_vnd)}
+          {formatVND(m.public_price_vnd)}
           <span className="text-text-3 ml-1">{m.default_unit_display ?? ""}</span>
         </span>
       </div>
+
+      {m.status === "draft" && (
+        <span className="absolute top-2 left-2 bg-caution text-concrete-0 font-mono text-[8px] uppercase tracking-widest px-1 py-0.5 leading-none">
+          DRAFT
+        </span>
+      )}
 
       {/* Tray toggle */}
       <button
@@ -536,6 +637,7 @@ function DetailPane({ m, boqs }: { m: MaterialRow; boqs: BoqItemRow[] }) {
         {/* Catalog + properties as one continuous list */}
         <KV k="Category" v={`${m.category_code} · ${m.category_name_en}`} />
         <KV k="Serial" v={m.serial} />
+        <KV k="Status" v={m.status} mono />
         <KV k="Brand" v={m.brand_name ?? "—"} />
         <KV k="Code" v={m.code ?? "—"} />
         <KV k="Grade" v={m.default_grade ?? "—"} />
@@ -544,6 +646,19 @@ function DetailPane({ m, boqs }: { m: MaterialRow; boqs: BoqItemRow[] }) {
           k="Default Unit"
           v={m.default_unit_display ? `${m.default_unit_display} (${m.default_unit_code})` : "—"}
         />
+        <KV
+          k="Public Price"
+          v={
+            m.public_price_vnd != null
+              ? `${formatVND(m.public_price_vnd)} VND${m.default_unit_display ? ` / ${m.default_unit_display}` : ""}`
+              : "—"
+          }
+          mono
+        />
+        {m.markup_percent !== 0 && (
+          <KV k="Markup" v={`+${m.markup_percent}%`} mono />
+        )}
+        <KV k="Created" v={m.created_at?.slice(0, 10) ?? "—"} mono />
         {propsKeys.map((k) => (
           <KV key={k} k={k} v={String(props[k])} mono />
         ))}

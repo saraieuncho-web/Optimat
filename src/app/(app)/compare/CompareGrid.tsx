@@ -1,16 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
-import type { BoqItemRow, MaterialRow } from "@/types/db";
+import { useMemo, useState } from "react";
+import type { BoqItemRow, MaterialRow, Profile } from "@/types/db";
 import { publicImageUrl } from "@/lib/storage";
 
 const formatVND = (v: number | null | undefined) =>
-  v == null ? "—" : new Intl.NumberFormat("en-US").format(v);
+  v == null ? "—" : new Intl.NumberFormat("en-US").format(Math.round(v));
 const formatNum = (v: number | null | undefined) =>
   v == null
     ? "—"
     : new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(v);
+const formatDate = (s: string | null | undefined) =>
+  !s ? "—" : new Date(s).toISOString().slice(0, 10);
 
 const KEY_LABELS: Record<string, string> = {
   size_mm: "Size (mm)",
@@ -19,12 +21,22 @@ const KEY_LABELS: Record<string, string> = {
 const humanizeKey = (k: string): string =>
   KEY_LABELS[k] ?? k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
+type PriceMode = "public" | "internal";
+
 interface Props {
   materials: MaterialRow[];
   boqByMaterial: Map<string, BoqItemRow[]>;
+  profile: Profile | null;
 }
 
-export function CompareGrid({ materials, boqByMaterial }: Props) {
+export function CompareGrid({ materials, boqByMaterial, profile }: Props) {
+  const canSeeInternal =
+    profile?.role === "admin" || profile?.role === "editor";
+  const [priceMode, setPriceMode] = useState<PriceMode>("public");
+  const effectiveMode: PriceMode = canSeeInternal ? priceMode : "public";
+
+  const priceOf = (m: MaterialRow): number | null =>
+    effectiveMode === "internal" ? m.internal_price_vnd : m.public_price_vnd;
   // Union of all JSONB property keys across compared materials.
   const propertyKeys = useMemo(() => {
     const s = new Set<string>();
@@ -56,9 +68,9 @@ export function CompareGrid({ materials, boqByMaterial }: Props) {
     });
   }, [materials, boqByMaterial]);
 
-  // Min/max prices for highlighting.
+  // Min/max prices (in the current mode) for highlighting.
   const prices = materials
-    .map((m) => m.default_unit_price_vnd)
+    .map((m) => priceOf(m))
     .filter((v): v is number => v != null);
   const minPrice = prices.length > 0 ? Math.min(...prices) : null;
   const maxPrice = prices.length > 1 ? Math.max(...prices) : null;
@@ -81,7 +93,64 @@ export function CompareGrid({ materials, boqByMaterial }: Props) {
 
   return (
     <div className="flex-1 overflow-auto p-5">
-      <div className="border border-line-2 bg-concrete-1">
+      {/* Toolbar — print toggle + price mode (hidden when printing) */}
+      <div
+        className="mb-3 flex items-center gap-3 flex-wrap"
+        data-print-hide
+      >
+        {canSeeInternal && (
+          <div className="inline-flex border border-line-2">
+            <button
+              onClick={() => setPriceMode("public")}
+              className={[
+                "font-mono text-[10px] uppercase tracking-widest px-3 py-1.5",
+                priceMode === "public"
+                  ? "bg-hivis-soft text-hivis"
+                  : "text-text-3 hover:text-text-1",
+              ].join(" ")}
+            >
+              공개가
+            </button>
+            <button
+              onClick={() => setPriceMode("internal")}
+              className={[
+                "font-mono text-[10px] uppercase tracking-widest px-3 py-1.5 border-l border-line-2",
+                priceMode === "internal"
+                  ? "bg-hivis-soft text-hivis"
+                  : "text-text-3 hover:text-text-1",
+              ].join(" ")}
+            >
+              내부 실행가
+            </button>
+          </div>
+        )}
+        <div className="flex-1" />
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="font-mono text-[10px] uppercase tracking-widest px-3 py-1.5 border border-line-2 text-text-2 hover:text-hivis hover:border-hivis-border"
+          title="브라우저 인쇄 / PDF 저장"
+        >
+          🖨 PRINT / SAVE PDF
+        </button>
+      </div>
+
+      {/* Print-only header */}
+      <div
+        data-print-only
+        className="print-row mb-3 pb-2 border-b border-line-2"
+      >
+        <div className="font-display text-lg text-text-0">
+          OPTIMAT 비교표
+        </div>
+        <div className="font-mono text-[10px] text-text-3 mt-0.5">
+          출력일 {new Date().toISOString().slice(0, 10)} · 가격 모드:{" "}
+          {effectiveMode === "internal" ? "내부 실행가" : "공개가"} ·{" "}
+          {materials.length}개 자재 비교
+        </div>
+      </div>
+
+      <div className="border border-line-2 bg-concrete-1 print-row">
         {/* ========== HEADER ROW ========== */}
         <div
           className="grid border-b border-line-2"
@@ -160,14 +229,39 @@ export function CompareGrid({ materials, boqByMaterial }: Props) {
             mono
           />
           <Row
-            label="Default Price"
-            cells={materials.map((m) => ({
-              text:
-                m.default_unit_price_vnd != null
-                  ? `${formatVND(m.default_unit_price_vnd)} VND${m.default_unit_display ? ` / ${m.default_unit_display}` : ""}`
-                  : "—",
-              className: priceTone(m.default_unit_price_vnd),
-            }))}
+            label={effectiveMode === "internal" ? "Internal Price" : "Public Price"}
+            cells={materials.map((m) => {
+              const v = priceOf(m);
+              return {
+                text:
+                  v != null
+                    ? `${formatVND(v)} VND${m.default_unit_display ? ` / ${m.default_unit_display}` : ""}`
+                    : "—",
+                className: priceTone(v),
+              };
+            })}
+            colTemplate={colTemplate}
+            mono
+          />
+          {effectiveMode === "internal" && (
+            <Row
+              label="Markup"
+              cells={materials.map((m) =>
+                m.markup_percent ? `+${m.markup_percent}%` : "—",
+              )}
+              colTemplate={colTemplate}
+              mono
+            />
+          )}
+          <Row
+            label="Created"
+            cells={materials.map((m) => formatDate(m.created_at))}
+            colTemplate={colTemplate}
+            mono
+          />
+          <Row
+            label="Status"
+            cells={materials.map((m) => m.status)}
             colTemplate={colTemplate}
             mono
           />
@@ -231,12 +325,17 @@ export function CompareGrid({ materials, boqByMaterial }: Props) {
       </div>
 
       {prices.length > 1 && (
-        <div className="mt-3 flex gap-4 text-[10px] font-mono text-text-3">
+        <div
+          className="mt-3 flex gap-4 text-[10px] font-mono text-text-3"
+          data-print-hide
+        >
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 bg-ok inline-block" /> Lowest default price
+            <span className="w-2 h-2 bg-ok inline-block" /> Lowest{" "}
+            {effectiveMode === "internal" ? "internal" : "public"} price
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-2 h-2 bg-alert inline-block" /> Highest default price
+            <span className="w-2 h-2 bg-alert inline-block" /> Highest{" "}
+            {effectiveMode === "internal" ? "internal" : "public"} price
           </span>
         </div>
       )}

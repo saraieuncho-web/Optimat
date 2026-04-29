@@ -13,6 +13,8 @@ export interface Brand {
   name: string;
 }
 
+export type MaterialStatus = "draft" | "catalog" | "archived";
+
 export interface MaterialRow {
   id: string;
   category_code: string;
@@ -21,12 +23,17 @@ export interface MaterialRow {
   code: string | null;
   description: string | null;
   default_unit_code: string | null;
-  default_unit_price_vnd: number | null;
+  internal_price_vnd: number | null;
+  markup_percent: number;
+  public_price_vnd: number | null;   // computed in materials_with_uid view
   default_grade: "H" | "M" | "S" | "V" | null;
   version: string;
   properties: Record<string, unknown>;
   is_negotiable: boolean;
+  status: MaterialStatus;
   main_image_id: string | null;
+  created_at: string;
+  updated_at: string;
   // joined fields from materials_with_uid view
   catalog_uid: string;
   category_name_en: string;

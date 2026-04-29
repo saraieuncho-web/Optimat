@@ -82,4 +82,61 @@
     mix-blend-mode: overlay;
     opacity: 0.4;
   }
+
+  /* When body has data-theme="light" (set by admin layout), drop the noise overlay. */
+  body[data-theme="light"]::before { display: none; }
 }
+
+/* ============================================================
+   Light theme override (admin only)
+   Activated by `data-theme="light"` on body via admin layout.
+   Tailwind 4 tokens are CSS variables — overriding them in this
+   nested selector cascades to every descendant utility class.
+   Brand accents (hivis / caution / ok / alert) intentionally kept.
+   ============================================================ */
+
+[data-theme="light"] {
+  --color-concrete-0: #ffffff;
+  --color-concrete-1: #fafafa;
+  --color-concrete-2: #f4f4f5;
+  --color-concrete-3: #e4e4e7;
+  --color-concrete-4: #d4d4d8;
+  --color-concrete-5: #a1a1aa;
+
+  --color-line-1: #e4e4e7;
+  --color-line-2: #d4d4d8;
+  --color-line-3: #a1a1aa;
+  --color-line-4: #71717a;
+
+  --color-text-0: #18181b;
+  --color-text-1: #27272a;
+  --color-text-2: #52525b;
+  --color-text-3: #71717a;
+  --color-text-4: #a1a1aa;
+}
+
+/* ============================================================
+   Print — used by /compare PDF export
+   ============================================================ */
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+
+  html, body {
+    background: white !important;
+    color: black !important;
+  }
+  body::before { display: none !important; }
+
+  [data-print-hide] { display: none !important; }
+  [data-print-only] { display: block !important; }
+
+  .print-row { break-inside: avoid; }
+
+  /* Override dark surfaces so print remains legible. */
+  [class*="bg-concrete-"] { background: white !important; }
+  [class*="text-text-0"], [class*="text-text-1"] { color: #111 !important; }
+  [class*="text-text-2"], [class*="text-text-3"], [class*="text-text-4"] { color: #555 !important; }
+  [class*="border-line-"] { border-color: #d4d4d8 !important; }
+}
+
+[data-print-only] { display: none; }

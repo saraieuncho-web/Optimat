@@ -2,7 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { Category, MaterialImage, MaterialRow } from "@/types/db";
+import type {
+  Category,
+  MaterialImage,
+  MaterialRow,
+  MaterialStatus,
+} from "@/types/db";
 import type { UnitRow } from "@/lib/db";
 import { createMaterial } from "./actions";
 import { MaterialDetailPane } from "./MaterialDetailPane";
@@ -22,6 +27,15 @@ const ALL_TAB = "ALL";
 
 const formatVND = (v: number | null | undefined) =>
   v == null ? "—" : new Intl.NumberFormat("en-US").format(v);
+const formatDate = (s: string | null | undefined) =>
+  !s ? "—" : new Date(s).toISOString().slice(0, 10);
+
+const STATUS_FILTERS: { value: "ALL" | MaterialStatus; label: string }[] = [
+  { value: "ALL", label: "ALL" },
+  { value: "catalog", label: "CATALOG" },
+  { value: "draft", label: "DRAFT" },
+  { value: "archived", label: "ARCHIVED" },
+];
 
 const KEY_LABELS: Record<string, string> = {
   size_mm: "Size (mm)",
@@ -41,6 +55,8 @@ export function MaterialsAdmin({
   const [selectedCat, setSelectedCat] = useState<string>(ALL_TAB);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] =
+    useState<"ALL" | MaterialStatus>("ALL");
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,6 +65,9 @@ export function MaterialsAdmin({
     let rows = materials;
     if (selectedCat !== ALL_TAB) {
       rows = rows.filter((m) => m.category_code === selectedCat);
+    }
+    if (statusFilter !== "ALL") {
+      rows = rows.filter((m) => m.status === statusFilter);
     }
     const q = search.trim().toLowerCase();
     if (q) {
@@ -66,7 +85,18 @@ export function MaterialsAdmin({
       });
     }
     return rows;
-  }, [materials, selectedCat, search]);
+  }, [materials, selectedCat, statusFilter, search]);
+
+  // Status counts (across the current category tab, regardless of filter).
+  const statusCounts = useMemo(() => {
+    const m = { catalog: 0, draft: 0, archived: 0 };
+    const pool =
+      selectedCat === ALL_TAB
+        ? materials
+        : materials.filter((x) => x.category_code === selectedCat);
+    for (const x of pool) m[x.status] = (m[x.status] ?? 0) + 1;
+    return m;
+  }, [materials, selectedCat]);
 
   // ---- adaptive JSONB columns for the current tab --------------------------
   const propertyCols = useMemo(() => {
@@ -147,7 +177,7 @@ export function MaterialsAdmin({
       </div>
 
       {/* Toolbar */}
-      <div className="border-b border-line-2 bg-concrete-0 px-3 py-2 flex items-center gap-2">
+      <div className="border-b border-line-2 bg-concrete-0 px-3 py-2 flex items-center gap-2 flex-wrap">
         <input
           type="text"
           value={search}
@@ -155,13 +185,48 @@ export function MaterialsAdmin({
           placeholder="검색 (UID, brand, code, description)…"
           className="flex-1 max-w-sm bg-concrete-1 border border-line-2 focus:border-hivis outline-none px-3 py-1.5 font-mono text-[11px] text-text-0"
         />
+
+        {/* Status filter chips */}
+        <div className="flex">
+          {STATUS_FILTERS.map((s) => {
+            const n =
+              s.value === "ALL"
+                ? statusCounts.catalog +
+                  statusCounts.draft +
+                  statusCounts.archived
+                : statusCounts[s.value];
+            const active = statusFilter === s.value;
+            return (
+              <button
+                key={s.value}
+                onClick={() => setStatusFilter(s.value)}
+                className={[
+                  "font-mono text-[10px] uppercase tracking-widest px-2 py-1 border-y border-r border-line-2 first:border-l whitespace-nowrap",
+                  active
+                    ? "bg-hivis-soft text-hivis border-hivis-border"
+                    : "text-text-3 hover:text-text-1",
+                ].join(" ")}
+              >
+                {s.label} {n}
+              </button>
+            );
+          })}
+        </div>
+
         <span className="font-mono text-[11px] text-text-3">
-          {visible.length}/{materials.length} rows
+          {visible.length}/{materials.length}
         </span>
         <div className="flex-1" />
         {error && (
           <span className="font-mono text-[11px] text-alert">{error}</span>
         )}
+        <a
+          href="/api/export/materials"
+          className="font-mono text-[11px] text-hivis hover:underline border border-line-2 px-3 py-1.5"
+          title="Materials xlsx (시트 양식 보존)"
+        >
+          ↓ EXPORT XLSX
+        </a>
         <button
           onClick={handleCreate}
           disabled={creating || selectedCat === ALL_TAB}
@@ -207,13 +272,25 @@ export function MaterialsAdmin({
                   </th>
                 ))}
                 <th className="px-3 py-2 text-left text-[10px] uppercase tracking-widest text-text-4 font-medium border-r border-line-2 whitespace-nowrap">
-                  Default Unit
+                  Unit
                 </th>
                 <th className="px-3 py-2 text-right text-[10px] uppercase tracking-widest text-text-4 font-medium border-r border-line-2 whitespace-nowrap">
-                  Price (VND)
+                  Internal
                 </th>
-                <th className="px-3 py-2 text-left text-[10px] uppercase tracking-widest text-text-4 font-medium">
+                <th className="px-3 py-2 text-right text-[10px] uppercase tracking-widest text-text-4 font-medium border-r border-line-2 whitespace-nowrap">
+                  +%
+                </th>
+                <th className="px-3 py-2 text-right text-[10px] uppercase tracking-widest text-text-4 font-medium border-r border-line-2 whitespace-nowrap">
+                  Public
+                </th>
+                <th className="px-3 py-2 text-left text-[10px] uppercase tracking-widest text-text-4 font-medium border-r border-line-2 whitespace-nowrap">
                   Grade
+                </th>
+                <th className="px-3 py-2 text-left text-[10px] uppercase tracking-widest text-text-4 font-medium border-r border-line-2 whitespace-nowrap">
+                  Status
+                </th>
+                <th className="px-3 py-2 text-left text-[10px] uppercase tracking-widest text-text-4 font-medium whitespace-nowrap">
+                  Created
                 </th>
               </tr>
             </thead>
@@ -271,11 +348,34 @@ export function MaterialsAdmin({
                     <td className="px-3 py-1 border-r border-line-1 text-text-1">
                       {m.default_unit_display ?? m.default_unit_code ?? "—"}
                     </td>
-                    <td className="px-3 py-1 border-r border-line-1 text-right text-text-0">
-                      {formatVND(m.default_unit_price_vnd)}
+                    <td className="px-3 py-1 border-r border-line-1 text-right text-text-1">
+                      {formatVND(m.internal_price_vnd)}
                     </td>
-                    <td className="px-3 py-1 text-text-1">
+                    <td className="px-3 py-1 border-r border-line-1 text-right text-text-3">
+                      {m.markup_percent ? `+${m.markup_percent}` : "—"}
+                    </td>
+                    <td className="px-3 py-1 border-r border-line-1 text-right text-hivis font-bold">
+                      {formatVND(m.public_price_vnd)}
+                    </td>
+                    <td className="px-3 py-1 border-r border-line-1 text-text-1">
                       {m.default_grade ?? "—"}
+                    </td>
+                    <td className="px-3 py-1 border-r border-line-1">
+                      <span
+                        className={[
+                          "inline-block text-[9px] uppercase tracking-widest px-1.5 py-0.5 border",
+                          m.status === "draft"
+                            ? "border-caution/60 text-caution"
+                            : m.status === "archived"
+                              ? "border-line-3 text-text-3"
+                              : "border-ok/40 text-ok",
+                        ].join(" ")}
+                      >
+                        {m.status}
+                      </span>
+                    </td>
+                    <td className="px-3 py-1 text-text-3 whitespace-nowrap">
+                      {formatDate(m.created_at)}
                     </td>
                   </tr>
                 );
@@ -283,7 +383,7 @@ export function MaterialsAdmin({
               {visible.length === 0 && (
                 <tr>
                   <td
-                    colSpan={6 + propertyCols.length}
+                    colSpan={9 + propertyCols.length}
                     className="px-4 py-12 text-center text-text-3"
                   >
                     조건에 맞는 자재가 없습니다.

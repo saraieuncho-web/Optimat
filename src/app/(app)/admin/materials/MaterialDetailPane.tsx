@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { MaterialImage, MaterialRow } from "@/types/db";
+import type { MaterialImage, MaterialRow, MaterialStatus } from "@/types/db";
 import type { UnitRow } from "@/lib/db";
 import {
   deleteMaterial,
@@ -21,6 +21,16 @@ interface Props {
 }
 
 const GRADES: ("H" | "M" | "S" | "V")[] = ["H", "M", "S", "V"];
+const STATUS_OPTIONS: { value: MaterialStatus; label: string }[] = [
+  { value: "draft", label: "DRAFT (후보)" },
+  { value: "catalog", label: "CATALOG (정식)" },
+  { value: "archived", label: "ARCHIVED (보관)" },
+];
+
+const fmtNum = (v: number | null | undefined) =>
+  v == null ? "—" : new Intl.NumberFormat("en-US").format(Math.round(v));
+const fmtDate = (s: string | null | undefined) =>
+  !s ? "—" : new Date(s).toISOString().slice(0, 10);
 
 export function MaterialDetailPane({ material, brands, units, images }: Props) {
   const router = useRouter();
@@ -30,11 +40,13 @@ export function MaterialDetailPane({ material, brands, units, images }: Props) {
   const [code, setCode] = useState(material.code ?? "");
   const [description, setDescription] = useState(material.description ?? "");
   const [unitCode, setUnitCode] = useState<string | null>(material.default_unit_code);
-  const [priceText, setPriceText] = useState(
-    material.default_unit_price_vnd != null ? String(material.default_unit_price_vnd) : "",
+  const [internalText, setInternalText] = useState(
+    material.internal_price_vnd != null ? String(material.internal_price_vnd) : "",
   );
+  const [markupText, setMarkupText] = useState(String(material.markup_percent ?? 0));
   const [grade, setGrade] = useState<typeof material.default_grade>(material.default_grade);
   const [version, setVersion] = useState(material.version);
+  const [status, setStatus] = useState<MaterialStatus>(material.status);
   const [props, setProps] = useState<Record<string, string>>(() => {
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(material.properties as Record<string, unknown>)) {
@@ -52,22 +64,34 @@ export function MaterialDetailPane({ material, brands, units, images }: Props) {
     for (const [k, v] of Object.entries(props)) {
       const trimmed = v.trim();
       if (trimmed === "") continue;
-      // Number coercion: keep numeric strings as strings unless they look like a price/size.
-      // Storing as string is safe; UI can humanise.
       propsClean[k] = trimmed;
     }
-    const priceParsed = priceText.trim() === "" ? null : Number(priceText.replace(/[^0-9.]/g, ""));
+    const internalParsed =
+      internalText.trim() === "" ? null : Number(internalText.replace(/[^0-9.]/g, ""));
+    const markupParsed = Number(markupText.replace(/[^0-9.\-]/g, "")) || 0;
     return {
       brand_id: brandId,
       code: code.trim() || null,
       description: description.trim() || null,
       default_unit_code: unitCode,
-      default_unit_price_vnd: priceParsed != null && Number.isFinite(priceParsed) ? priceParsed : null,
+      internal_price_vnd:
+        internalParsed != null && Number.isFinite(internalParsed) ? internalParsed : null,
+      markup_percent: Number.isFinite(markupParsed) ? markupParsed : 0,
       default_grade: grade,
       version: version.trim() || "V1",
       properties: propsClean,
+      status,
     };
   }
+
+  // Live preview of public price as the user edits.
+  const previewPublic = (() => {
+    const i =
+      internalText.trim() === "" ? null : Number(internalText.replace(/[^0-9.]/g, ""));
+    const m = Number(markupText.replace(/[^0-9.\-]/g, "")) || 0;
+    if (i == null || !Number.isFinite(i)) return null;
+    return Math.round(i * (1 + m / 100));
+  })();
 
   async function handleSave() {
     setBusy(true);
@@ -120,8 +144,22 @@ export function MaterialDetailPane({ material, brands, units, images }: Props) {
   return (
     <div className="flex flex-col">
       <div className="px-4 py-3 border-b border-line-2 bg-concrete-0">
-        <div className="font-mono text-[11px] text-hivis tracking-widest font-bold">
-          {material.catalog_uid}
+        <div className="flex items-center justify-between gap-2">
+          <div className="font-mono text-[11px] text-hivis tracking-widest font-bold">
+            {material.catalog_uid}
+          </div>
+          <span
+            className={[
+              "font-mono text-[9px] uppercase tracking-widest px-1.5 py-0.5 border",
+              status === "draft"
+                ? "border-caution/60 text-caution bg-caution-soft"
+                : status === "archived"
+                  ? "border-line-3 text-text-3"
+                  : "border-ok/40 text-ok",
+            ].join(" ")}
+          >
+            {status}
+          </span>
         </div>
         <div className="font-display text-sm text-text-0 leading-tight mt-1">
           {description || "(no description)"}
@@ -129,6 +167,9 @@ export function MaterialDetailPane({ material, brands, units, images }: Props) {
         <div className="text-[10px] text-text-3 mt-1">
           {material.category_name_en}
           {material.brand_name ? ` · ${material.brand_name}` : ""}
+        </div>
+        <div className="text-[10px] text-text-4 font-mono mt-1">
+          등록 {fmtDate(material.created_at)} · 수정 {fmtDate(material.updated_at)}
         </div>
       </div>
 
@@ -171,32 +212,54 @@ export function MaterialDetailPane({ material, brands, units, images }: Props) {
           />
         </Field>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Default Unit">
-            <select
-              value={unitCode ?? ""}
-              onChange={(e) => setUnitCode(e.target.value || null)}
-              className="w-full bg-concrete-0 border border-line-2 focus:border-hivis outline-none px-2 py-1.5 font-mono text-[11px] text-text-0"
-            >
-              <option value="">—</option>
-              {units.map((u) => (
-                <option key={u.code} value={u.code}>
-                  {u.display}
-                </option>
-              ))}
-            </select>
-          </Field>
+        <Field label="Default Unit">
+          <select
+            value={unitCode ?? ""}
+            onChange={(e) => setUnitCode(e.target.value || null)}
+            className="w-full bg-concrete-0 border border-line-2 focus:border-hivis outline-none px-2 py-1.5 font-mono text-[11px] text-text-0"
+          >
+            <option value="">—</option>
+            {units.map((u) => (
+              <option key={u.code} value={u.code}>
+                {u.display}
+              </option>
+            ))}
+          </select>
+        </Field>
 
-          <Field label="Default Price (VND)">
+        <SectionLabel>Pricing</SectionLabel>
+
+        <div className="grid grid-cols-[1.2fr_0.8fr] gap-3">
+          <Field label="Internal price (VND)">
             <input
               type="text"
               inputMode="numeric"
-              value={priceText}
-              onChange={(e) => setPriceText(e.target.value)}
+              value={internalText}
+              onChange={(e) => setInternalText(e.target.value)}
               placeholder="0"
               className="w-full bg-concrete-0 border border-line-2 focus:border-hivis outline-none px-2 py-1.5 font-mono text-[11px] text-right text-text-0"
             />
           </Field>
+
+          <Field label="Markup %">
+            <input
+              type="text"
+              inputMode="decimal"
+              value={markupText}
+              onChange={(e) => setMarkupText(e.target.value)}
+              placeholder="0"
+              className="w-full bg-concrete-0 border border-line-2 focus:border-hivis outline-none px-2 py-1.5 font-mono text-[11px] text-right text-text-0"
+            />
+          </Field>
+        </div>
+
+        <div className="bg-concrete-1 border border-line-2 px-2 py-1.5 flex items-baseline justify-between">
+          <span className="text-[10px] text-text-4 uppercase tracking-widest font-medium">
+            Public price
+          </span>
+          <span className="font-mono text-[11px] text-hivis font-bold">
+            {fmtNum(previewPublic)} VND
+          </span>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -223,6 +286,20 @@ export function MaterialDetailPane({ material, brands, units, images }: Props) {
             />
           </Field>
         </div>
+
+        <Field label="Status">
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value as MaterialStatus)}
+            className="w-full bg-concrete-0 border border-line-2 focus:border-hivis outline-none px-2 py-1.5 font-mono text-[11px] text-text-0"
+          >
+            {STATUS_OPTIONS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </Field>
 
         <SectionLabel>Properties (JSONB)</SectionLabel>
 
