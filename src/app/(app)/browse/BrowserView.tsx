@@ -13,6 +13,7 @@ import { publicImageUrl } from "@/lib/storage";
 import { createCandidate } from "./actions";
 
 const COMPARE_LIMIT = 4;
+const PAGE_SIZE = 20;
 
 interface Props {
   materials: MaterialRow[];
@@ -185,6 +186,9 @@ export function BrowserView({ materials, categories, boqItems, profile }: Props)
     setSelections({});
   }, [selectedCat]);
 
+  // Pagination — reset to first page whenever the result set changes.
+  const [page, setPage] = useState(1);
+
   // Apply category + sub-filters + search.
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -256,6 +260,21 @@ export function BrowserView({ materials, categories, boqItems, profile }: Props)
     if (xs.length === 0) return null;
     return { min: Math.min(...xs), max: Math.max(...xs) };
   }, [filtered]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  useEffect(() => {
+    // If filters narrow the list and the current page no longer exists, jump back.
+    if (safePage !== page) setPage(safePage);
+  }, [safePage, page]);
+  // Reset to page 1 whenever the visible set or its length changes.
+  useEffect(() => {
+    setPage(1);
+  }, [selectedCat, search, includeDrafts, selections]);
+
+  const pageStart = (safePage - 1) * PAGE_SIZE;
+  const pageEnd = pageStart + PAGE_SIZE;
+  const pageRows = filtered.slice(pageStart, pageEnd);
 
   return (
     <div className="grid grid-cols-[240px_1fr_400px] flex-1 min-w-0 h-[calc(100vh-3.5rem)] overflow-hidden">
@@ -429,15 +448,15 @@ export function BrowserView({ materials, categories, boqItems, profile }: Props)
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="flex-1 overflow-y-auto">
           {filtered.length === 0 ? (
             <div className="text-text-3 text-sm text-center mt-20">
               No materials match the current filters.
             </div>
           ) : (
-            <div className="grid gap-2 grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
-              {filtered.map((m) => (
-                <Card
+            <ul className="divide-y divide-line-1">
+              {pageRows.map((m) => (
+                <ListRow
                   key={m.id}
                   m={m}
                   active={selectedId === m.id}
@@ -447,9 +466,60 @@ export function BrowserView({ materials, categories, boqItems, profile }: Props)
                   onToggleTray={() => toggleTray(m.id)}
                 />
               ))}
-            </div>
+            </ul>
           )}
         </div>
+
+        {/* ========== PAGINATION FOOTER ========== */}
+        {filtered.length > 0 && (
+          <div className="h-11 flex items-center justify-between px-4 border-t border-line-2 bg-concrete-1 font-mono text-[11px] text-text-2">
+            <span className="text-text-3">
+              showing{" "}
+              <span className="text-text-1">
+                {pageStart + 1}–{Math.min(pageEnd, filtered.length)}
+              </span>{" "}
+              of {filtered.length}
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setPage(1)}
+                disabled={safePage === 1}
+                className="px-2 py-1 border border-line-2 disabled:opacity-30 hover:text-hivis hover:border-hivis-border"
+                title="First page"
+              >
+                «
+              </button>
+              <button
+                onClick={() => setPage(safePage - 1)}
+                disabled={safePage === 1}
+                className="px-2 py-1 border border-line-2 disabled:opacity-30 hover:text-hivis hover:border-hivis-border"
+                title="Previous page"
+              >
+                ‹
+              </button>
+              <span className="px-3 text-text-1">
+                <span className="text-text-0 font-bold">{safePage}</span>
+                <span className="text-text-3"> / {totalPages}</span>
+              </span>
+              <button
+                onClick={() => setPage(safePage + 1)}
+                disabled={safePage === totalPages}
+                className="px-2 py-1 border border-line-2 disabled:opacity-30 hover:text-hivis hover:border-hivis-border"
+                title="Next page"
+              >
+                ›
+              </button>
+              <button
+                onClick={() => setPage(totalPages)}
+                disabled={safePage === totalPages}
+                className="px-2 py-1 border border-line-2 disabled:opacity-30 hover:text-hivis hover:border-hivis-border"
+                title="Last page"
+              >
+                »
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* ========== DETAIL ==========
@@ -529,7 +599,7 @@ function Chip({
   );
 }
 
-function Card({
+function ListRow({
   m,
   active,
   inTray,
@@ -547,80 +617,85 @@ function Card({
   const props = m.properties as Record<string, unknown>;
   const size = typeof props.size_mm === "string" ? props.size_mm : null;
   const material = typeof props.material === "string" ? props.material : null;
+  const type = typeof props.type === "string" ? props.type : null;
 
-  function handleCardClick(e: React.MouseEvent<HTMLDivElement>) {
-    // Ignore clicks that originate inside the tray-toggle button.
+  function handleClick(e: React.MouseEvent<HTMLLIElement>) {
     if ((e.target as HTMLElement).closest("[data-tray-toggle]")) return;
     onClick();
   }
-  function handleCardKey(e: React.KeyboardEvent<HTMLDivElement>) {
+  function handleKey(e: React.KeyboardEvent<HTMLLIElement>) {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       onClick();
     }
   }
 
+  const imgUrl = publicImageUrl(m.main_image_path);
+
   return (
-    <div
+    <li
       role="button"
       tabIndex={0}
-      onClick={handleCardClick}
-      onKeyDown={handleCardKey}
+      onClick={handleClick}
+      onKeyDown={handleKey}
       className={[
-        "text-left p-3 border bg-concrete-1 hover:bg-concrete-2 transition-colors flex flex-col gap-2 cursor-pointer relative",
-        active ? "border-hivis ring-1 ring-hivis" : "border-line-2",
-        inTray ? "ring-1 ring-caution/60" : "",
+        "flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors",
+        active
+          ? "bg-hivis-soft border-l-2 border-hivis"
+          : "border-l-2 border-transparent hover:bg-concrete-1",
+        inTray ? "ring-1 ring-caution/40 ring-inset" : "",
       ].join(" ")}
     >
-      <div className="flex items-center gap-2">
-        <span className="font-mono text-[10px] text-hivis tracking-widest font-bold">
-          {m.catalog_uid}
-        </span>
-      </div>
-
-      <div className="h-20 bg-concrete-3 border border-line-2 grid place-items-center overflow-hidden">
-        {publicImageUrl(m.main_image_path) ? (
+      {/* Thumbnail */}
+      <div className="w-12 h-12 shrink-0 bg-concrete-2 border border-line-2 grid place-items-center overflow-hidden">
+        {imgUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={publicImageUrl(m.main_image_path) ?? ""}
+            src={imgUrl}
             alt={m.description ?? ""}
             className="w-full h-full object-cover"
           />
         ) : (
-          <span className="font-display text-3xl text-text-3 font-bold">
+          <span className="font-display text-xs text-text-3 font-bold">
             {m.category_code}
           </span>
         )}
       </div>
 
-      <div className="text-xs text-text-1 leading-tight line-clamp-2">
-        {m.description ?? "(no description)"}
-      </div>
-
-      {(size || material) && (
-        <div className="text-[10px] font-mono text-text-3 flex gap-2">
-          {size && <span>{size}</span>}
-          {material && <span>{material}</span>}
+      {/* UID */}
+      <div className="w-16 shrink-0">
+        <div className="font-mono text-[11px] text-hivis tracking-widest font-bold leading-tight">
+          {m.catalog_uid}
         </div>
-      )}
-
-      <div className="flex items-baseline justify-between mt-auto pt-1 border-t border-line-2">
-        <span className="text-[10px] font-mono text-text-3 truncate">
-          {m.brand_name ?? "—"}
-        </span>
-        <span className="font-mono text-xs text-text-0 whitespace-nowrap">
-          {formatVND(m.public_price_vnd)}
-          <span className="text-text-3 ml-1">
-            VND{m.default_unit_display ? `/${m.default_unit_display}` : ""}
-          </span>
-        </span>
+        {m.status === "draft" && (
+          <div className="font-mono text-[8px] text-caution uppercase tracking-widest mt-0.5">
+            draft
+          </div>
+        )}
       </div>
 
-      {m.status === "draft" && (
-        <span className="absolute top-2 left-2 bg-caution text-concrete-0 font-mono text-[8px] uppercase tracking-widest px-1 py-0.5 leading-none">
-          DRAFT
+      {/* Description / type */}
+      <div className="flex-1 min-w-0">
+        <div className="text-[12px] text-text-0 leading-tight truncate">
+          {type ?? m.description ?? "(no description)"}
+        </div>
+        <div className="font-mono text-[10px] text-text-3 leading-tight truncate">
+          {[m.brand_name, m.code].filter(Boolean).join(" · ") || "—"}
+        </div>
+      </div>
+
+      {/* Spec */}
+      <div className="hidden md:block w-32 shrink-0 font-mono text-[10px] text-text-2 leading-tight truncate">
+        {[size, material].filter(Boolean).join(" · ") || "—"}
+      </div>
+
+      {/* Price */}
+      <div className="w-32 shrink-0 text-right font-mono text-[12px] whitespace-nowrap">
+        <span className="text-text-0">{formatVND(m.public_price_vnd)}</span>
+        <span className="text-text-3 ml-1">
+          VND{m.default_unit_display ? `/${m.default_unit_display}` : ""}
         </span>
-      )}
+      </div>
 
       {/* Tray toggle */}
       <button
@@ -640,7 +715,7 @@ function Card({
               : "Add to compare"
         }
         className={[
-          "absolute top-2 right-2 w-6 h-6 grid place-items-center font-mono text-[12px] leading-none border transition-colors",
+          "w-7 h-7 shrink-0 grid place-items-center font-mono text-[13px] leading-none border transition-colors",
           inTray
             ? "bg-caution text-concrete-0 border-caution"
             : trayFull
@@ -650,7 +725,7 @@ function Card({
       >
         {inTray ? "✓" : "+"}
       </button>
-    </div>
+    </li>
   );
 }
 
