@@ -258,9 +258,9 @@ export function BrowserView({ materials, categories, boqItems, profile }: Props)
   }, [filtered]);
 
   return (
-    <div className="grid grid-cols-[240px_1fr_400px] flex-1 min-w-0">
+    <div className="grid grid-cols-[240px_1fr_400px] flex-1 min-w-0 h-[calc(100vh-3.5rem)] overflow-hidden">
       {/* ========== FILTERS ========== */}
-      <aside className="bg-concrete-1 border-r border-line-2 flex flex-col min-h-0">
+      <aside className="bg-concrete-1 border-r border-line-2 flex flex-col min-h-0 overflow-hidden">
         <div className="p-4 overflow-y-auto flex-1">
         <div className="flex items-center justify-between mb-3">
           <span className="text-xs text-text-2 font-medium">Filters</span>
@@ -415,7 +415,7 @@ export function BrowserView({ materials, categories, boqItems, profile }: Props)
       </aside>
 
       {/* ========== BROWSE ========== */}
-      <section className="flex flex-col min-w-0">
+      <section className="flex flex-col min-w-0 min-h-0 overflow-hidden">
         <div className="h-12 flex items-center px-4 border-b border-line-2 gap-3 bg-concrete-1">
           <input
             type="text"
@@ -453,8 +453,9 @@ export function BrowserView({ materials, categories, boqItems, profile }: Props)
       </section>
 
       {/* ========== DETAIL ==========
-          Sticky so it stays in view while the cards/page scroll. */}
-      <aside className="bg-concrete-1 border-l border-line-2 overflow-y-auto sticky top-0 self-start max-h-screen">
+          Self-contained scroller so the rail / filter panel / card grid each
+          scroll independently. */}
+      <aside className="bg-concrete-1 border-l border-line-2 overflow-y-auto min-h-0">
         {selected ? <DetailPane m={selected} boqs={selectedBoqs} /> : <DetailEmpty />}
       </aside>
 
@@ -571,12 +572,9 @@ function Card({
         inTray ? "ring-1 ring-caution/60" : "",
       ].join(" ")}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
         <span className="font-mono text-[10px] text-hivis tracking-widest font-bold">
           {m.catalog_uid}
-        </span>
-        <span className="text-[9px] font-mono text-text-3 px-1.5 py-0.5 border border-line-2 uppercase">
-          {m.category_name_en}
         </span>
       </div>
 
@@ -612,7 +610,9 @@ function Card({
         </span>
         <span className="font-mono text-xs text-text-0 whitespace-nowrap">
           {formatVND(m.public_price_vnd)}
-          <span className="text-text-3 ml-1">{m.default_unit_display ?? ""}</span>
+          <span className="text-text-3 ml-1">
+            VND{m.default_unit_display ? `/${m.default_unit_display}` : ""}
+          </span>
         </span>
       </div>
 
