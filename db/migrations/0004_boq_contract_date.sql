@@ -10,7 +10,11 @@ alter table public.boq_items
   add column if not exists contract_date date;
 
 -- Recreate boq_items_with_uid so the new column flows into the API/UI.
-create or replace view public.boq_items_with_uid as
+-- DROP first because `bi.*` now expands to one more column, which shifts
+-- existing view columns and PostgreSQL refuses that with "create or replace".
+drop view if exists public.boq_items_with_uid cascade;
+
+create view public.boq_items_with_uid as
 select
   bi.*,
   concat(
