@@ -41,6 +41,7 @@ yarn-error.log*
 /data/*.xlsx
 /data/*.csv
 /data/exports/
+/data/sheet-extracted/
 
 # typescript
 *.tsbuildinfo

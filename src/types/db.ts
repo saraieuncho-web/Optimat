@@ -69,6 +69,7 @@ export interface BoqItemRow {
   unit_price_vnd: number | null;
   application: string | null;
   remarks: string | null;
+  contract_date: string | null;
   // joined
   full_uid: string;
   catalog_uid: string;

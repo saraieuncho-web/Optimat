@@ -240,10 +240,28 @@ export function BrowserView({ materials, categories, boqItems, profile }: Props)
     });
   }
 
+  // ─────────────────────────────────────────────────────────────────
+  // Summary metrics for the bottom-of-sidebar panel.
+  // ─────────────────────────────────────────────────────────────────
+  const activeFilterCount =
+    (selectedCat !== "all" ? 1 : 0) +
+    (search.trim() ? 1 : 0) +
+    (includeDrafts ? 1 : 0) +
+    Object.values(selections).reduce((acc, set) => acc + set.size, 0);
+
+  const priceRange = useMemo(() => {
+    const xs = filtered
+      .map((m) => m.public_price_vnd)
+      .filter((v): v is number => v != null && Number(v) > 0);
+    if (xs.length === 0) return null;
+    return { min: Math.min(...xs), max: Math.max(...xs) };
+  }, [filtered]);
+
   return (
     <div className="grid grid-cols-[240px_1fr_400px] flex-1 min-w-0">
       {/* ========== FILTERS ========== */}
-      <aside className="bg-concrete-1 border-r border-line-2 p-4 overflow-y-auto">
+      <aside className="bg-concrete-1 border-r border-line-2 flex flex-col min-h-0">
+        <div className="p-4 overflow-y-auto flex-1">
         <div className="flex items-center justify-between mb-3">
           <span className="text-xs text-text-2 font-medium">Filters</span>
           <button
@@ -351,6 +369,49 @@ export function BrowserView({ materials, categories, boqItems, profile }: Props)
             </FilterGroup>
           );
         })}
+        </div>
+
+        {/* ========== SUMMARY (bottom of sidebar) ========== */}
+        <div className="border-t border-line-2 bg-concrete-0 p-3 text-[10px] font-mono space-y-1.5">
+          <div className="text-text-4 uppercase tracking-widest text-[9px] font-medium mb-1">
+            Summary
+          </div>
+          <div className="flex justify-between items-center">
+            <span className="text-text-3">Active filters</span>
+            <span
+              className={[
+                "px-1.5 border",
+                activeFilterCount > 0
+                  ? "text-hivis border-hivis-border bg-hivis-soft"
+                  : "text-text-3 border-line-2",
+              ].join(" ")}
+            >
+              {activeFilterCount}
+            </span>
+          </div>
+          <div className="flex justify-between items-center">
+            <span className="text-text-3">Results</span>
+            <span className="text-text-1">
+              <span className="text-text-0 font-bold">{filtered.length}</span>
+              <span className="text-text-3"> / {materials.length}</span>
+            </span>
+          </div>
+          <div className="pt-1.5 border-t border-line-1">
+            <div className="text-text-3 mb-0.5">Price range</div>
+            <div className="text-text-1 leading-tight">
+              {priceRange ? (
+                <>
+                  <span className="text-text-0">{formatVND(priceRange.min)}</span>
+                  <span className="text-text-3 mx-1">~</span>
+                  <span className="text-text-0">{formatVND(priceRange.max)}</span>
+                  <span className="text-text-4 ml-1 text-[9px]">VND</span>
+                </>
+              ) : (
+                <span className="text-text-3">—</span>
+              )}
+            </div>
+          </div>
+        </div>
       </aside>
 
       {/* ========== BROWSE ========== */}
@@ -637,28 +698,13 @@ function DetailPane({ m, boqs }: { m: MaterialRow; boqs: BoqItemRow[] }) {
         {/* Catalog + properties as one continuous list */}
         <KV k="Category" v={`${m.category_code} · ${m.category_name_en}`} />
         <KV k="Serial" v={m.serial} />
-        <KV k="Status" v={m.status} mono />
         <KV k="Brand" v={m.brand_name ?? "—"} />
         <KV k="Code" v={m.code ?? "—"} />
         <KV k="Grade" v={m.default_grade ?? "—"} />
-        <KV k="Version" v={m.version} />
         <KV
           k="Default Unit"
           v={m.default_unit_display ? `${m.default_unit_display} (${m.default_unit_code})` : "—"}
         />
-        <KV
-          k="Public Price"
-          v={
-            m.public_price_vnd != null
-              ? `${formatVND(m.public_price_vnd)} VND${m.default_unit_display ? ` / ${m.default_unit_display}` : ""}`
-              : "—"
-          }
-          mono
-        />
-        {m.markup_percent !== 0 && (
-          <KV k="Markup" v={`+${m.markup_percent}%`} mono />
-        )}
-        <KV k="Created" v={m.created_at?.slice(0, 10) ?? "—"} mono />
         {propsKeys.map((k) => (
           <KV key={k} k={k} v={String(props[k])} mono />
         ))}
@@ -719,7 +765,7 @@ function BoqCard({ b }: { b: BoqItemRow }) {
         </span>
       </div>
 
-      {/* Quantity / Unit Price / Line Total */}
+      {/* Quantity / Unit Price / Total Amount */}
       <div className="grid grid-cols-3 gap-1 text-[10px] font-mono">
         <div className="bg-concrete-1 border border-line-2 px-1.5 py-1">
           <div className="text-text-4 text-[8px] uppercase tracking-widest">Qty</div>
@@ -732,7 +778,7 @@ function BoqCard({ b }: { b: BoqItemRow }) {
           <div className="text-text-1">{formatVND(b.unit_price_vnd)}</div>
         </div>
         <div className="bg-hivis-soft border border-hivis-border px-1.5 py-1">
-          <div className="text-hivis text-[8px] uppercase tracking-widest">Line</div>
+          <div className="text-hivis text-[8px] uppercase tracking-widest">Total</div>
           <div className="text-text-0 font-bold">
             {lineTotal > 0 ? formatVND(lineTotal) : "—"}
           </div>
@@ -740,6 +786,9 @@ function BoqCard({ b }: { b: BoqItemRow }) {
       </div>
 
       {/* Optional textual fields — show only if present */}
+      {b.contract_date && (
+        <KVStacked k="Contract Date" v={b.contract_date.slice(0, 10)} />
+      )}
       {b.application && (
         <KVStacked k="Application" v={b.application} />
       )}
