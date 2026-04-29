@@ -260,8 +260,8 @@ export function BrowserView({ materials, categories, boqItems, profile }: Props)
   return (
     <div className="grid grid-cols-[240px_1fr_400px] flex-1 min-w-0 h-[calc(100vh-3.5rem)] overflow-hidden">
       {/* ========== FILTERS ========== */}
-      <aside className="bg-concrete-1 border-r border-line-2 flex flex-col min-h-0 overflow-hidden">
-        <div className="p-4 overflow-y-auto flex-1">
+      <aside className="bg-concrete-1 border-r border-line-2 overflow-y-auto min-h-0">
+        <div className="p-4">
         <div className="flex items-center justify-between mb-3">
           <span className="text-xs text-text-2 font-medium">Filters</span>
           <button
@@ -369,10 +369,9 @@ export function BrowserView({ materials, categories, boqItems, profile }: Props)
             </FilterGroup>
           );
         })}
-        </div>
 
-        {/* ========== SUMMARY (bottom of sidebar) ========== */}
-        <div className="border-t border-line-2 bg-concrete-0 p-3 text-[10px] font-mono space-y-1.5">
+        {/* ========== SUMMARY (inline, follows last filter) ========== */}
+        <div className="mt-6 pt-3 border-t border-line-2 text-[10px] font-mono space-y-1.5">
           <div className="text-text-4 uppercase tracking-widest text-[9px] font-medium mb-1">
             Summary
           </div>
@@ -411,6 +410,7 @@ export function BrowserView({ materials, categories, boqItems, profile }: Props)
               )}
             </div>
           </div>
+        </div>
         </div>
       </aside>
 
