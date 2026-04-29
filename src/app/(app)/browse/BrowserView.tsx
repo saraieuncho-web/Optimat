@@ -13,7 +13,7 @@ import { publicImageUrl } from "@/lib/storage";
 import { createCandidate } from "./actions";
 
 const COMPARE_LIMIT = 4;
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 12;
 
 interface Props {
   materials: MaterialRow[];
