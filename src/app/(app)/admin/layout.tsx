@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { AdminTabs } from "./AdminTabs";
-import { AdminThemeMount } from "./AdminThemeMount";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +13,6 @@ export default async function AdminLayout({
 
   return (
     <>
-      <AdminThemeMount />
       <header className="h-14 border-b border-line-2 px-5 flex items-center bg-concrete-0">
         <div>
           <div className="text-[10px] text-text-4 uppercase tracking-widest font-medium">

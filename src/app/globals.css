@@ -1,54 +1,56 @@
 @import "tailwindcss";
 
 /* ============================================================
-   OPTIMAT Industrial Design System
-   Source: OPTIMAT_Industrial_Desktop.html
+   OPTIMAT Design System — Light + Navy
+   Variable names (--color-hivis-*, --color-caution-*, --color-concrete-*)
+   are kept as legacy aliases referenced by 100+ component classNames.
+   Values are now tuned for a light surface + navy primary accent.
    ============================================================ */
 
 @theme {
-  /* ---------- Concrete (background scale) ---------- */
-  --color-concrete-0: #0a0a0a;
-  --color-concrete-1: #141413;
-  --color-concrete-2: #1c1c1a;
-  --color-concrete-3: #242422;
-  --color-concrete-4: #2e2e2b;
-  --color-concrete-5: #3a3a36;
+  /* ---------- Concrete (surface scale, light) ---------- */
+  --color-concrete-0: #ffffff;
+  --color-concrete-1: #fafafa;
+  --color-concrete-2: #f4f4f5;
+  --color-concrete-3: #e4e4e7;
+  --color-concrete-4: #d4d4d8;
+  --color-concrete-5: #a1a1aa;
 
   /* ---------- Line (border scale) ---------- */
-  --color-line-1: #1c1c1a;
-  --color-line-2: #2e2e2b;
-  --color-line-3: #45453f;
-  --color-line-4: #5a5a52;
+  --color-line-1: #e4e4e7;
+  --color-line-2: #d4d4d8;
+  --color-line-3: #a1a1aa;
+  --color-line-4: #71717a;
 
-  /* ---------- Text scale ---------- */
-  --color-text-0: #f5f1e8;
-  --color-text-1: #d4cfc2;
-  --color-text-2: #8a857a;
-  --color-text-3: #5f5b52;
-  --color-text-4: #3f3c35;
+  /* ---------- Text scale (dark on light) ---------- */
+  --color-text-0: #18181b;
+  --color-text-1: #27272a;
+  --color-text-2: #52525b;
+  --color-text-3: #71717a;
+  --color-text-4: #a1a1aa;
 
-  /* ---------- Hi-vis orange (primary accent / safety vest) ---------- */
-  --color-hivis: #ff6a1a;
-  --color-hivis-dim: #cc5215;
-  --color-hivis-soft: rgba(255, 106, 26, 0.12);
-  --color-hivis-border: rgba(255, 106, 26, 0.35);
+  /* ---------- Primary accent — Navy (legacy name: hivis) ---------- */
+  --color-hivis: #1e40af;
+  --color-hivis-dim: #1e3a8a;
+  --color-hivis-soft: rgba(30, 64, 175, 0.09);
+  --color-hivis-border: rgba(30, 64, 175, 0.28);
 
-  /* ---------- Caution yellow (secondary accent) ---------- */
-  --color-caution: #ffd400;
-  --color-caution-soft: rgba(255, 212, 0, 0.14);
+  /* ---------- Caution amber (semantic warning, retuned for light bg) ---------- */
+  --color-caution: #ca8a04;
+  --color-caution-soft: rgba(202, 138, 4, 0.12);
 
-  /* ---------- Status: ok / alert ---------- */
-  --color-ok: #7fa650;
-  --color-ok-soft: rgba(127, 166, 80, 0.15);
-  --color-alert: #c94b3b;
-  --color-alert-soft: rgba(201, 75, 59, 0.15);
+  /* ---------- Status: ok / alert (light-mode tuned) ---------- */
+  --color-ok: #16a34a;
+  --color-ok-soft: rgba(22, 163, 74, 0.10);
+  --color-alert: #dc2626;
+  --color-alert-soft: rgba(220, 38, 38, 0.10);
 
   /* ---------- Typography (Next.js-loaded fonts via next/font) ---------- */
   --font-display: var(--font-archivo-narrow), sans-serif;
   --font-body: var(--font-archivo), sans-serif;
   --font-mono: var(--font-jetbrains-mono), monospace;
 
-  /* ---------- Radius (industrial — sharp, near-zero) ---------- */
+  /* ---------- Radius (sharp, near-zero) ---------- */
   --radius-xs: 2px;
   --radius-sm: 3px;
   --radius-md: 4px;
@@ -62,7 +64,7 @@
 @layer base {
   html,
   body {
-    background: var(--color-concrete-0);
+    background: var(--color-concrete-1);
     color: var(--color-text-1);
     font-family: var(--font-body);
     font-size: 13px;
@@ -70,49 +72,6 @@
     -webkit-font-smoothing: antialiased;
     overflow-x: hidden;
   }
-
-  /* Concrete noise overlay — preserves the industrial mood from the mockup */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 1000;
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.8 0 0 0 0 0.7 0 0 0 0 0.5 0 0 0 0.06 0'/></filter><rect width='120' height='120' filter='url(%23n)'/></svg>");
-    mix-blend-mode: overlay;
-    opacity: 0.4;
-  }
-
-  /* When body has data-theme="light" (set by admin layout), drop the noise overlay. */
-  body[data-theme="light"]::before { display: none; }
-}
-
-/* ============================================================
-   Light theme override (admin only)
-   Activated by `data-theme="light"` on body via admin layout.
-   Tailwind 4 tokens are CSS variables — overriding them in this
-   nested selector cascades to every descendant utility class.
-   Brand accents (hivis / caution / ok / alert) intentionally kept.
-   ============================================================ */
-
-[data-theme="light"] {
-  --color-concrete-0: #ffffff;
-  --color-concrete-1: #fafafa;
-  --color-concrete-2: #f4f4f5;
-  --color-concrete-3: #e4e4e7;
-  --color-concrete-4: #d4d4d8;
-  --color-concrete-5: #a1a1aa;
-
-  --color-line-1: #e4e4e7;
-  --color-line-2: #d4d4d8;
-  --color-line-3: #a1a1aa;
-  --color-line-4: #71717a;
-
-  --color-text-0: #18181b;
-  --color-text-1: #27272a;
-  --color-text-2: #52525b;
-  --color-text-3: #71717a;
-  --color-text-4: #a1a1aa;
 }
 
 /* ============================================================
@@ -125,14 +84,12 @@
     background: white !important;
     color: black !important;
   }
-  body::before { display: none !important; }
 
   [data-print-hide] { display: none !important; }
   [data-print-only] { display: block !important; }
 
   .print-row { break-inside: avoid; }
 
-  /* Override dark surfaces so print remains legible. */
   [class*="bg-concrete-"] { background: white !important; }
   [class*="text-text-0"], [class*="text-text-1"] { color: #111 !important; }
   [class*="text-text-2"], [class*="text-text-3"], [class*="text-text-4"] { color: #555 !important; }
