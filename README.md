@@ -21,7 +21,7 @@
 - [x] Next.js 보일러플레이트
 - [x] Industrial 디자인 토큰 → Tailwind 4 `@theme` 이식
 - [x] Supabase SSR 클라이언트 장착 (`src/lib/supabase/`, `src/proxy.ts`)
-- [x] GitHub repo 연결 (`hisarch/optimat`, private)
+- [x] GitHub repo 연결 (`saraieuncho-web/Optimat`, private)
 - [ ] Supabase 프로젝트 생성 + `.env.local` 키 입력 ← **다음 단계**
 - [ ] Vercel 배포 연결
 
